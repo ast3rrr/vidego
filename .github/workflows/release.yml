@@ -1,0 +1,253 @@
+name: release
+
+# A pull request merged into main that changes the app releases it:
+# v<major>.<minor>.<patch>, where .github/release-version holds the series
+# and the patch counts the merges since that file last changed. Run it by
+# hand to release a merged pull request, or main as it is.
+
+on:
+  push:
+    branches: [main]
+    # Keep these paths aligned with the merged-PR file check below.
+    paths:
+      - '*.go'
+      - 'internal/**'
+      - 'assets/**'
+      - 'resources/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'mygo.json'
+      - '!**/*_test.go'
+      - '!**/testdata/**'
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: Number of a pull request merged into main to release (empty for main as it is)
+        type: string
+        required: false
+
+permissions: {}
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
+      version: ${{ steps.commit.outputs.version }}
+      notes: ${{ steps.commit.outputs.notes }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve the build commit
+        id: commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pull_request }}
+        run: |
+          set -euo pipefail
+          check_files=true
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            if [[ -z "$PR_NUMBER" ]]; then
+              commit=$(git rev-parse HEAD)
+              check_files=false
+            else
+              [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
+              pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
+              commit=$(jq -er 'select(.merged and .base.ref == "main") | .merge_commit_sha' <<< "$pr")
+            fi
+          else
+            commit="$GITHUB_SHA"
+            # The push can reach Actions before GitHub has recorded the PR merge.
+            for attempt in 1 2 3 4 5; do
+              prs=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$commit/pulls")
+              PR_NUMBER=$(jq -r --arg sha "$commit" '
+                flatten | map(select(.base.ref == "main" and .merged_at != null and .merge_commit_sha == $sha))
+                | first | .number // empty
+              ' <<< "$prs")
+              if [[ -n "$PR_NUMBER" ]]; then
+                break
+              fi
+              if [[ "$attempt" != 5 ]]; then
+                sleep 5
+              fi
+            done
+            if [[ -z "$PR_NUMBER" ]]; then
+              echo "No merged pull request for $commit. Skipping release."
+              exit 0
+            fi
+          fi
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$commit" HEAD
+
+          if [[ -n "$PR_NUMBER" ]]; then
+            title=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .title)
+            notes="- $title (#$PR_NUMBER)"
+          else
+            notes="- Built from main at ${commit:0:7}"
+          fi
+          if [[ "$check_files" == true ]]; then
+            files=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100")
+            changed=$(jq -r '
+              any(.[][] | (.filename, .previous_filename // empty);
+                (test("^[^/]+\\.go$") or test("^(internal|assets|resources)/"))
+                and (test("(^|/)testdata/|_test\\.go$") | not)
+                or IN("go.mod", "go.sum", "mygo.json"))
+            ' <<< "$files")
+            if [[ "$changed" != true ]]; then
+              echo "PR #$PR_NUMBER changes nothing that goes into the app. Skipping release."
+              exit 0
+            fi
+          fi
+
+          version_path=.github/release-version
+          base=$(git show "$commit:$version_path")
+          if [[ ! "$base" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Invalid base version in $version_path: $base" >&2
+            exit 1
+          fi
+          series="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+          base_patch="${BASH_REMATCH[3]}"
+          version_start=$(git log --first-parent -1 --format=%H "$commit" -- "$version_path")
+          offset=$(git rev-list --first-parent --count "$version_start..$commit")
+          version="v$series.$((base_patch + offset))"
+          {
+            printf 'commit=%s\nversion=%s\n' "$commit" "$version"
+            echo "notes<<NOTES_EOF"
+            echo "$notes"
+            echo "NOTES_EOF"
+          } >> "$GITHUB_OUTPUT"
+          echo "Preparing $version at $commit on main"
+
+  # MyGo cross-compiles without cgo: Ubuntu builds Linux and Windows (NSIS
+  # makes the installers), macOS builds the universal app and its disk image.
+  build:
+    needs: prepare
+    if: needs.prepare.outputs.version != ''
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, os: darwin, platforms: darwin/universal }
+          - { runner: ubuntu-24.04, os: linux, platforms: 'linux/amd64,linux/arm64' }
+          - { runner: ubuntu-24.04, os: windows, platforms: 'windows/amd64,windows/arm64' }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Install NSIS
+        if: matrix.os == 'windows'
+        run: sudo apt-get update && sudo apt-get install -y nsis
+      - name: Build Vidego
+        env:
+          # Reads the published releases, for the delta updates.
+          GH_TOKEN: ${{ github.token }}
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+          NOTES: ${{ needs.prepare.outputs.notes }}
+          PLATFORMS: ${{ matrix.platforms }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          test -n "$MYGO_UPDATER_PRIVATE_KEY" || { echo "MYGO_UPDATER_PRIVATE_KEY is not set: installed apps could not update" >&2; exit 1; }
+          v="${VERSION#v}"
+          jq --arg v "$v" '.version = $v' mygo.json > mygo.json.new && mv mygo.json.new mygo.json
+          # The update window shows this section of the changelog.
+          printf '# Changelog\n\n## %s\n\n%s\n' "$v" "$NOTES" > CHANGELOG.md
+          go tool mygo build -platform "$PLATFORMS" -o out
+          # What a release holds, as mygo build -upload would publish it.
+          mkdir -p dist
+          find out -maxdepth 2 -type f \( -name '*.dmg' -o -name '*-setup-*.exe' -o -name '*.deb' -o -name '*.rpm' \
+            -o -name '*.tar.gz' -o -name '*.delta' -o -name 'update-*.json' -o -name install.sh -o -name install.ps1 \) \
+            -exec cp {} dist/ \;
+          ls -l dist
+          ls dist/update-*.json > /dev/null
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vidego_${{ needs.prepare.outputs.version }}_${{ matrix.os }}
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: [prepare, build]
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: publish-release-${{ needs.prepare.outputs.version }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: vidego_${{ needs.prepare.outputs.version }}_*
+          path: dist
+          merge-multiple: true
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.prepare.outputs.commit }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="$VERSION"
+          v="${VERSION#v}"
+          cd dist
+          for f in "vidego-$v.dmg" "vidego_${v}_amd64.deb" "vidego_${v}_arm64.deb" \
+                   "vidego-$v-linux-amd64.tar.gz" "vidego-$v-linux-arm64.tar.gz" \
+                   "vidego-setup-$v-amd64.exe" "vidego-setup-$v-arm64.exe" \
+                   update-darwin-universal.json update-linux-amd64.json update-linux-arm64.json \
+                   update-windows-amd64.json update-windows-arm64.json install.sh install.ps1; do
+            test -s "$f" || { echo "missing $f" >&2; ls -l; exit 1; }
+          done
+          manifests=(update-*.json)
+          files=()
+          for f in *; do [[ "$f" == update-*.json ]] || files+=("$f"); done
+          sha256sum "${files[@]}" > SHA256SUMS
+          if ! tagged=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha); then
+            tagged=$(gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/$tag" -f sha="$COMMIT" --jq .object.sha)
+          fi
+          test "$tagged" = "$COMMIT"
+          gen=(-f tag_name="$tag" -f target_commitish="$COMMIT")
+          if prev=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null) && [[ "$prev" != "$tag" ]]; then
+            gen+=(-f previous_tag_name="$prev")
+          fi
+          changes=$(gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" "${gen[@]}" --jq .body)
+          notes="$changes
+
+          ## Install
+
+          - **macOS** (Apple silicon and Intel): \`vidego-$v.dmg\`. The app is not notarized yet, so macOS blocks the first launch: open **System Settings → Privacy & Security**, scroll to *\"Vidego\" was blocked*, and click **Open Anyway**. Or run \`xattr -dr com.apple.quarantine /Applications/Vidego.app\` once.
+          - **Linux**: the \`.deb\`, the \`.rpm\`, or \`curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/latest/download/install.sh | sh\`.
+          - **Windows**: \`vidego-setup-$v-<arch>.exe\`.
+
+          Vidego needs [yt-dlp](https://github.com/yt-dlp/yt-dlp); ffmpeg is optional. The app shows how to install them, or sets them up for you.
+          Installed copies update themselves. Check downloads against \`SHA256SUMS\`."
+          if release=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft); then
+            if [[ $(jq -r .isDraft <<< "$release") == false ]]; then
+              echo "$tag is already published."
+              exit 0
+            fi
+          else
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+              --title "Vidego $VERSION" --notes "$notes"
+          fi
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}" SHA256SUMS
+          # The manifests last: they must never name a file that is not there.
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber "${manifests[@]}"
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
