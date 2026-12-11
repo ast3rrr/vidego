@@ -44,5 +44,14 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      # The engine's tests make their fixtures with ffmpeg, and mux and
+      # encode with it; without it they skip.
+      - name: Install ffmpeg
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            brew install ffmpeg
+          else
+            sudo apt-get update && sudo apt-get install -y ffmpeg
+          fi
       - name: Test
         run: go test -race ./...

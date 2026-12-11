@@ -171,7 +171,14 @@ func (f *fakeProvider) Fetch(ctx context.Context, info *media.Info, id, dir stri
 	}
 }
 
-func sizeOf(p string) int64 { st, _ := os.Stat(p); return st.Size() }
+// sizeOf is 0 for a fixture that is not there, as without ffmpeg.
+func sizeOf(p string) int64 {
+	st, err := os.Stat(p)
+	if err != nil {
+		return 0
+	}
+	return st.Size()
+}
 
 // info builds an Info whose formats match the fixtures.
 func info(f *fakeProvider) *media.Info {
@@ -463,6 +470,9 @@ func TestCancelDuringDownload(t *testing.T) {
 }
 
 func TestCancelDuringProcessing(t *testing.T) {
+	if fixtures.ffmpeg == "" {
+		t.Skip("fixtures need ffmpeg")
+	}
 	r := newRig(t, 2)
 	started := make(chan struct{})
 	r.e.run = func(ctx context.Context, bin string, args []string, on func(time.Duration)) error {
@@ -471,9 +481,6 @@ func TestCancelDuringProcessing(t *testing.T) {
 		return ctx.Err()
 	}
 	req := r.req(media.Muxed, "v", "a")
-	if fixtures.ffmpeg == "" {
-		t.Skip("fixtures need ffmpeg")
-	}
 	rec := newRecorder()
 	j, _ := r.e.Submit(r.p, req, rec.update)
 	<-started
