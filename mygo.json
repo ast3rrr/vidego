@@ -2,8 +2,9 @@
   "name": "Vidego",
   "slug": "vidego",
   "identifier": "dev.ast3rrr.vidego",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "copyright": "© 2026 ast3rrr",
+  "license": "MIT",
   "out": "build",
   "updates": {
     "publicKey": "KhZNysN0CNInSdlcWA8XPp5z8xFaIeR0roMboCD5SmM=",

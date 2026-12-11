@@ -1,69 +1,113 @@
 # Vidego
 
-A small desktop downloader for YouTube videos, for macOS, Windows and Linux. It's drawn with MyGo's native UI, on the GPU, with no webview. It has a light and a dark theme.
+Vidego is a desktop app that downloads YouTube videos on macOS, Windows, and Linux. Paste a link, look at the thumbnail and title, and pick what to save. You can save video and audio in one file, as two separate files, or one stream alone, in the quality, container, and codec you choose.
 
-Paste a link to see the thumbnail and title. Then choose:
+The app is drawn on the GPU with the [MyGo](https://github.com/egoist/mygo) native UI and uses no webview. The macOS disk image is 11 MB and holds the Apple silicon and Intel builds. The Linux packages are 7 MB each. Vidego has a light theme and a dark theme. The button at the right of the top bar switches between them.
 
-- **Stream:** video and audio in one file, separate files, video only, or audio only.
-- **Quality:** of each stream.
-- **Container:** MP4, MKV, WebM or MOV for video; M4A, MP3, Opus, OGG, FLAC or WAV for audio.
-- **Codec:** keep the original stream, or re-encode it. H.264 and H.265 use VideoToolbox on macOS.
-- **File name and folder.**
+## Install Vidego
 
-The video and audio streams download at the same time. ffmpeg then muxes them, or re-encodes when you ask it to. When a stream is already in the right form, it is moved instead.
+Download the file for your system from the [latest release](https://github.com/ast3rrr/vidego/releases/latest).
 
-## Requirements
+| System | File |
+|---|---|
+| macOS | `vidego-<version>.dmg` |
+| Windows | `vidego-setup-<version>-amd64.exe`, or `-arm64.exe` on an ARM PC |
+| Debian, Ubuntu | `vidego_<version>_amd64.deb` or `_arm64.deb` |
+| Fedora, openSUSE | `vidego-<version>-1.x86_64.rpm` or `.aarch64.rpm` |
 
-Nothing ships inside the app: an 11 MB `.dmg` (Apple silicon and Intel in one), 7 MB Linux packages.
-
-- **[yt-dlp](https://github.com/yt-dlp/yt-dlp): required.** If it's missing, the app opens a setup screen. The screen shows the install command for the package manager this machine has (Homebrew, apt, dnf, pacman, winget, Scoop and others). It also offers "Set up for me", which downloads yt-dlp into the app's data folder, verifies it, and keeps it updated.
-- **[ffmpeg](https://ffmpeg.org): optional.** Without it, files are saved in the form YouTube serves them. Options that combine or convert are greyed out, and a tooltip explains why. "Set up for me" can install ffmpeg on Windows and Linux (BtbN's GPL build, with x264 and x265). On macOS, use `brew install ffmpeg`.
-- **Go 1.27.4 or later, to build.**
-
-## Install
-
-Download the latest release from [Releases](https://github.com/ast3rrr/vidego/releases/latest): the `.dmg` for macOS, the setup `.exe` for Windows, or the `.deb` or `.rpm` for Linux. On Linux you can also run:
+On any Linux distribution, you can also install Vidego for your user with the install script:
 
 ```sh
 curl -fsSL https://github.com/ast3rrr/vidego/releases/latest/download/install.sh | sh
 ```
 
-The app isn't notarized yet. On macOS, the first launch is blocked: open **System Settings → Privacy & Security** and click **Open Anyway**.
+Apple has not notarized Vidego yet, so macOS blocks the first launch. To open the app anyway, open **System Settings**, go to **Privacy & Security**, and click **Open Anyway** next to the message about Vidego.
 
-Installed copies check for a new release 10 seconds after launch, then daily. A new version shows as a chip in the top bar, and on macOS under **Vidego → Check for Updates…**. Updates are signed: the app installs only releases signed with the project's key. Copies installed by a Linux package manager are updated by the package manager.
+## Install yt-dlp and ffmpeg
 
-## Run and build
+Vidego reads YouTube through [yt-dlp](https://github.com/yt-dlp/yt-dlp), which you need. [ffmpeg](https://ffmpeg.org) is optional. Neither ships inside the app.
+
+If yt-dlp is missing, Vidego opens a setup screen with two ways to get it:
+
+- Copy the install command that the screen shows for the package manager on your computer, and run the command in a terminal. Vidego knows Homebrew, MacPorts, apt, dnf, pacman, zypper, apk, xbps, nix, winget, Scoop, Chocolatey, pip, and pipx. When you come back to the window, Vidego looks for yt-dlp again.
+- Click **Set up for me**. Vidego downloads yt-dlp into its own data folder, checks the download against the published checksums, and updates it once a day.
+
+Without ffmpeg, Vidego saves each stream in the form YouTube serves it. The options that combine or convert streams are greyed out, and their tooltips say that they need ffmpeg. The **ffmpeg** chip in the top bar shows the install command. On Windows and Linux, the chip can also install ffmpeg for you, from the GPL builds of [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds). On macOS, run `brew install ffmpeg`.
+
+## Download a video
+
+1. Paste a YouTube link into the field. If you copied a link before you switched to Vidego, the field fills itself.
+2. Click **Fetch**, or press Cmd+Enter on macOS or Shift+Enter on Windows and Linux.
+3. Under **Stream**, choose **Video + Audio**, **Separate files**, **Video only**, or **Audio only**.
+4. Pick the video quality, the audio quality, and under **Output** the container and the codecs. **Original (no re-encode)** keeps the stream as YouTube serves it.
+5. Check the file name and the folder at the bottom, then click **Download**.
+
+Vidego downloads the video and audio streams at the same time. Then ffmpeg joins them, or re-encodes them if you chose a codec. On macOS, H.264 and H.265 encode with VideoToolbox, the Mac's hardware encoder. If a stream is already in the form you asked for, Vidego moves it into place and skips ffmpeg. Two downloads run at once, and later ones wait in the downloads panel.
+
+Press Esc to cancel a fetch. Press Cmd+L on macOS or Ctrl+L on Windows and Linux to select the link field.
+
+## Updates
+
+Vidego checks the releases of this repository 10 seconds after it starts, then once a day. When a newer version exists, an update chip appears in the top bar. Click the chip to read the release notes and install the update. On macOS, you can also check from **Vidego > Check for Updates…**.
+
+Each update is signed. Vidego installs an update only if its signature matches the public key in `mygo.json`. After the first update, Vidego downloads only the changes between versions when it can. If you installed Vidego from a `.deb` or `.rpm` package, your package manager updates it instead.
+
+## Build from source
+
+You need Go 1.27.4 or later. MyGo comes in as a Go tool, so you install nothing else.
 
 ```sh
-go tool mygo dev      # live reload
+go tool mygo dev      # run the app, and rebuild it when a file changes
 go tool mygo build    # package the app into build/
-go test ./...         # unit tests, and view tests without a window
-VIDEGO_NET=1 go test ./internal/e2e ./internal/source/ytdlp   # real downloads from YouTube
-VIDEGO_NET=1 VIDEGO_SNAP=/some/dir go test -run Snapshot .     # PNGs of the view
+go test ./...         # unit tests, and view tests that run without a window
 ```
 
-## Layout
+The tests below use the network. They download real videos from YouTube and install the real tools into a temporary folder.
 
-| Path | What it is |
+```sh
+VIDEGO_NET=1 go test ./internal/e2e ./internal/source/ytdlp
+VIDEGO_NET=1 VIDEGO_SNAP=/some/dir go test -run Snapshot .   # writes PNGs of the view
+```
+
+## Where the code lives
+
+| Path | Contents |
 |---|---|
-| `internal/media` | The model, independent of any site: formats, codecs, containers, what each container holds, and the plan from a request to files. |
-| `internal/source` | The `Provider` interface and `Registry`. Add a site by adding a provider. |
-| `internal/source/ytdlp` | The YouTube provider. It reads the info once with `yt-dlp -J`, and each stream download reuses it through `--load-info-json`. |
-| `internal/engine` | Jobs: concurrent stream fetches, the ffmpeg mux or encode, progress at most 8 times a second, cancellation, temp files, and name clashes. |
-| `internal/tools` | Finds `yt-dlp`, `ffmpeg` and a JavaScript runtime: the app's own copies first for yt-dlp, the system's first for ffmpeg, PATH and the package managers' folders. Also the install hints for this machine. |
-| `internal/install` | Verified downloads into the data folder: yt-dlp (the Python version when Python 3.10 or newer is present, otherwise the platform build), QuickJS, ffmpeg on Windows and Linux, and the daily yt-dlp update. |
-| `internal/proc` | Child processes: the whole process group is killed on cancel, and no console windows appear on Windows. |
-| `*.go` in the root | The native UI. `view.go` is the page, `setup.go` the setup screen, and `theme.go`, `widgets.go` and `icons.go` the look. `state.go` holds state and actions, `backend.go` connects the UI to the packages above, and `prefs.go` stores settings. |
-| `assets/logo` | The mark (`mark.svg`, drawn in the app) and the app icon (`icon.svg`). `resources/icon.png` is `icon.svg` rendered at 1024 px: `rsvg-convert -w 1024 assets/logo/icon.svg -o resources/icon.png`. |
-| `assets/fonts` | JetBrains Mono Nerd Font, cut down to its text and the icons in `icons.go` (780 KB). After adding an icon, run `python3 scripts/subset-fonts.py` (needs fontTools). |
+| `internal/media` | The model, with no site in it: formats, codecs, containers, what each container can hold, and the plan that turns a request into files. |
+| `internal/source` | The `Provider` interface and the `Registry`. To support another site, add a provider. |
+| `internal/source/ytdlp` | The YouTube provider. It reads a video's info once with `yt-dlp -J`, and each stream download reuses that info through `--load-info-json`. |
+| `internal/engine` | Download jobs: concurrent stream downloads, the ffmpeg mux or encode, progress reports at most 8 times a second, cancellation, temporary files, and name clashes. |
+| `internal/tools` | Finds `yt-dlp`, `ffmpeg`, and a JavaScript runtime, and builds the install commands for this computer. |
+| `internal/install` | Downloads yt-dlp, QuickJS, and ffmpeg into the data folder, checks each download, and updates yt-dlp daily. |
+| `internal/proc` | Starts the helper programs. Cancel kills the whole process group, and Windows shows no console window. |
+| `*.go` in the root | The UI. `view.go` is the page, `setup.go` is the setup screen, and `theme.go`, `widgets.go`, `icons.go`, and `logo.go` draw the look. `state.go` holds the state and actions, `backend.go` connects the UI to the packages above, and `prefs.go` saves the settings. |
+| `assets/logo` | `mark.svg`, the logo that the app draws, and `icon.svg`, the app icon. |
+| `assets/fonts` | JetBrains Mono Nerd Font, cut down to its text characters and the icons in `icons.go`. |
 
-## Releasing
+After you change `assets/logo/icon.svg`, render the app icon again:
 
-Merging a pull request into `main` that changes the app releases it, through `.github/workflows/release.yml`.
+```sh
+rsvg-convert -w 1024 assets/logo/icon.svg -o resources/icon.png
+```
 
-- **Version:** `v<series>.<n>`. `.github/release-version` holds the series, such as `0.1.0`. The patch number grows with each merge since that file last changed. Edit the file to start a new minor or major series.
-- **By hand:** run the workflow from the Actions tab. Give a merged pull request's number, or leave it empty to release `main` as it is.
-- **Build:** macOS builds the universal app and its disk image. Ubuntu builds Linux, and Windows with NSIS. Each build signs its update archive and manifest with the `MYGO_UPDATER_PRIVATE_KEY` repository secret, and writes delta updates from the published versions.
-- **Publish:** the last job uploads the installers, the update files, `install.sh`, `install.ps1` and one `SHA256SUMS`, then publishes the release. The manifests go last, so installed apps never see an update whose files are missing.
+After you add an icon to `icons.go`, cut the font again. The script needs [fontTools](https://github.com/fonttools/fonttools).
 
-The signing key's public half is `updates.publicKey` in `mygo.json`. Keep the secret half safe, outside the repository. Installed apps accept only updates signed with it, so losing it strands them.
+```sh
+python3 scripts/subset-fonts.py
+```
+
+## Release a version
+
+When a pull request that changes the app merges into `main`, `.github/workflows/release.yml` builds and publishes a release. A pull request that changes only docs or tests releases nothing.
+
+The version is `v<major>.<minor>.<patch>`. `.github/release-version` holds the first version of a series, such as `1.0.0`. Each later merge adds 1 to the patch number. To start a new series, change the file in a pull request. The merge that changes the file releases that exact version.
+
+To release by hand, run the **release** workflow from the **Actions** tab. Give the number of a merged pull request, or leave the field empty to release `main` as it is.
+
+The workflow builds the macOS app on a macOS runner, and the Linux and Windows apps on Ubuntu, where NSIS makes the Windows installers. Each build signs its update files with the key in the `MYGO_UPDATER_PRIVATE_KEY` repository secret. The last job uploads every file with one `SHA256SUMS` and publishes the release. It uploads the update manifests last, so an installed app never finds a manifest whose files are missing.
+
+Keep a copy of the signing key outside the repository. Installed copies of Vidego accept only updates signed with that key. If you lose it, those copies can never update again.
+
+## License
+
+Vidego is released under the [MIT License](LICENSE). JetBrains Mono is under the [SIL Open Font License](resources/licenses/JetBrainsMono-OFL.txt).
