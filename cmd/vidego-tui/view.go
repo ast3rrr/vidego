@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	gutter    = 12 // the focus bar and the section's name
+	gutter    = 4 // the focus bar and the indent of a section's body
 	minWidth  = 44
 	minHeight = 12
 )
@@ -132,83 +132,124 @@ func pad(s string, w int) string {
 	return s
 }
 
-// header is the title, the tools, and a note when a newer release is out.
+// header is the title and the tools, a rule under them, and a note when a
+// newer release is out.
 func (m *model) header() []string {
 	p := m.pal
 	ver := m.opts.Version
 	if _, ok := parseVersion(ver); ok {
 		ver = "v" + strings.TrimPrefix(ver, "v")
 	}
-	left := " " + p.brand().Render("Vidego") + " " + p.faint().Render(ver)
+	left := " " + p.brand().Render("▼ Vidego") + " " + p.faint().Render(ver)
 	var parts []string
 	if m.tools.YTDLP {
 		y := "yt-dlp"
 		if m.tools.YTDLPVersion != "" {
 			y += " " + m.tools.YTDLPVersion
 		}
-		parts = append(parts, p.dimmed().Render(y))
+		parts = append(parts, p.ok().Render("✓ ")+p.dimmed().Render(y))
 	} else {
-		parts = append(parts, p.caution().Render("yt-dlp not found"))
-	}
-	hintKey := ""
-	if m.tools.YTDLP {
-		hintKey = " (i)"
+		parts = append(parts, p.caution().Render("✗ yt-dlp not found"))
 	}
 	if m.tools.FFmpeg {
-		parts = append(parts, p.dimmed().Render("ffmpeg"))
+		parts = append(parts, p.ok().Render("✓ ")+p.dimmed().Render("ffmpeg"))
 	} else {
-		parts = append(parts, p.caution().Render("ffmpeg not found"+hintKey))
+		hint := ""
+		if m.tools.YTDLP {
+			hint = p.faint().Render("  i install")
+		}
+		parts = append(parts, p.caution().Render("✗ ffmpeg not found")+hint)
 	}
-	right := strings.Join(parts, p.faint().Render(" · ")) + " "
+	right := strings.Join(parts, "   ") + " "
 	room := m.w - ansi.StringWidth(left) - ansi.StringWidth(right)
-	if room < 1 { // too narrow for both: drop the versions
+	if room < 1 { // too narrow for both: drop the tools
 		right = ""
 		room = 0
 	}
 	lines := []string{left + strings.Repeat(" ", max(room, 0)) + right}
 	if m.newVersion != "" {
-		lines = append(lines, " "+p.brand().Render(displayVersion(m.newVersion))+p.dimmed().Render(" available. Run ")+
-			p.text().Render("vidego-tui update")+p.dimmed().Render("."))
+		lines = append(lines, " "+p.brand().Render(displayVersion(m.newVersion))+p.dimmed().Render(" is out. Run ")+
+			p.text().Render("vidego-tui update")+p.dimmed().Render(" to get it."))
 	}
-	return lines
+	return append(lines, m.rule())
 }
 
-// footer is a reason or a question, and the keys.
+// rule is a thin line across the screen.
+func (m *model) rule() string {
+	return lipgloss.NewStyle().Foreground(m.pal.line).Render(strings.Repeat("─", max(m.w, 0)))
+}
+
+// legend is a key and what it does, for the footer.
+type legend struct{ key, does string }
+
+// footer is a rule, a reason or a question when there is one, and the keys
+// that work where the keyboard is.
 func (m *model) footer() []string {
 	p := m.pal
-	var note string
+	lines := []string{m.rule()}
 	switch {
 	case m.confirm:
-		note = p.caution().Render(fmt.Sprintf("%d download(s) still running. Quit and cancel them? (y/n)", m.running()))
+		lines = append(lines, " "+fit(p.caution().Render(fmt.Sprintf("%d download(s) still running. Quit and cancel them?", m.running())), m.w-2))
 	case m.flash != "":
-		note = p.caution().Render(m.flash)
+		lines = append(lines, " "+fit(p.caution().Render(m.flash), m.w-2))
 	}
-	var keys string
+	var keys []legend
 	switch {
 	case m.confirm:
-		keys = "y quit · n stay"
+		keys = []legend{{"y", "quit"}, {"n", "stay"}}
 	case m.help:
-		keys = "any key closes the help"
+		keys = []legend{{"any key", "close the help"}}
 	case m.set.running:
-		keys = "Esc cancel"
+		keys = []legend{{"esc", "cancel"}}
 	case !m.tools.YTDLP:
-		keys = "←/→ choose · Enter install · c copy command · r check again · q quit"
+		keys = []legend{{"←→", "choose"}, {"⏎", "install"}, {"c", "copy command"}, {"r", "check again"}, {"q", "quit"}}
 	case m.set.open:
-		keys = "←/→ choose · Enter install · c copy command · r check again · Esc back"
+		keys = []legend{{"←→", "choose"}, {"⏎", "install"}, {"c", "copy command"}, {"r", "check again"}, {"esc", "back"}}
 	case m.focus == secLink:
-		keys = "Enter fetch · Tab next · Esc cancel fetch · ? help · Ctrl+C quit"
+		keys = []legend{{"⏎", "fetch"}}
+		if m.p != nil {
+			keys = append(keys, legend{"tab", "next"})
+		}
+		if m.probing {
+			keys = append(keys, legend{"esc", "cancel"})
+		}
+		keys = append(keys, legend{"ctrl+c", "quit"})
 	case m.focus == secJobs:
-		keys = "↑/↓ select · x cancel/remove · Tab next · ? help · q quit"
+		keys = []legend{{"↑↓", "select"}, {"x", "cancel or remove"}, {"shift+tab", "back"}, {"esc", "to the link"}, {"?", "help"}, {"q", "quit"}}
 	case m.focus == secMeta:
-		keys = m.metaFooter()
+		keys = m.metaLegend()
 	case m.focus == secName || m.focus == secFolder:
-		keys = "Enter download · Tab next · Shift+Tab back · Ctrl+C quit"
+		keys = []legend{{"type", "edit"}, {"↑↓", "move"}, {"⏎", "download"}, {"esc", "to the link"}, {"ctrl+c", "quit"}}
 	case m.focus == secDownload:
-		keys = "Enter download · Shift+Tab back · ? help · q quit"
+		keys = []legend{{"⏎", "download"}, {"↑↓", "move"}, {"esc", "to the link"}, {"?", "help"}, {"q", "quit"}}
 	default:
-		keys = "←/→ choose · ↑/↓ row · Tab next · Enter download · ? help · q quit"
+		keys = []legend{{"←→", "choose"}, {"↑↓", "move"}, {"tab", "next section"}, {"⏎", "download"}, {"esc", "to the link"}, {"?", "help"}, {"q", "quit"}}
 	}
-	return []string{" " + fit(note, m.w-2), " " + fit(p.faint().Render(keys), m.w-2)}
+	return append(lines, " "+m.legendLine(keys, m.w-2))
+}
+
+// legendLine draws keys as caps with what they do, as many as fit in w.
+func (m *model) legendLine(keys []legend, w int) string {
+	p := m.pal
+	cap := lipgloss.NewStyle().Foreground(p.fg).Background(p.chip).Bold(true)
+	var b strings.Builder
+	used := 0
+	for i, k := range keys {
+		part := cap.Render(" "+k.key+" ") + " " + p.faint().Render(k.does)
+		pw := ansi.StringWidth(part)
+		if i > 0 {
+			pw += 3
+		}
+		if used+pw > w {
+			break
+		}
+		if i > 0 {
+			b.WriteString("   ")
+		}
+		b.WriteString(part)
+		used += pw
+	}
+	return b.String()
 }
 
 func (m *model) helpBody(c *canvas) {
@@ -220,35 +261,55 @@ func (m *model) helpBody(c *canvas) {
 
 // ---- the form
 
+// heading is the title above a section, "" for none: the file name, the
+// folder and the Download button stand under one "Save" title.
+func heading(s section) string {
+	return map[section]string{
+		secLink: "Link", secMode: "Stream", secVideo: "Video quality", secAudio: "Audio quality",
+		secContainer: "Container", secCodec: "Codecs", secMeta: "Metadata", secName: "Save", secJobs: "Downloads",
+	}[s]
+}
+
+// inGroup reports whether s and the focus are parts of one titled group.
+func (m *model) inGroup(s section) bool {
+	save := func(x section) bool { return x == secName || x == secFolder || x == secDownload }
+	return s == m.focus || save(s) && save(m.focus)
+}
+
 func (m *model) formBody(c *canvas) {
 	cw := m.w - gutter - 1
 	for _, s := range m.sections() {
 		if s == secMode {
 			m.previewBody(c)
 		}
-		if s == secJobs {
-			c.add("")
-		}
-		b := m.block(s, cw)
-		y0 := c.add()
-		bar := m.pal.faint().Render(" ")
-		if s == m.focus {
+		on := s == m.focus
+		bar := " "
+		if on {
 			bar = m.pal.brand().Render("▌")
 		}
-		label := m.label(s)
-		for i, l := range b.lines {
-			lab := strings.Repeat(" ", gutter-1)
-			if i == 0 {
-				lab = pad(label, gutter-1)
+		y0 := c.add()
+		if h := heading(s); h != "" {
+			if s != secLink {
+				c.add("")
+				y0++
 			}
-			c.add(bar + lab + l)
+			title := m.pal.title().Render(h)
+			if m.inGroup(s) {
+				title = m.pal.brand().Render(h)
+			}
+			c.add(bar + " " + title)
+		}
+		b := m.block(s, cw)
+		for _, l := range b.lines {
+			c.add(bar + strings.Repeat(" ", gutter-1) + l)
 		}
 		y1 := len(c.lines)
 		m.secY[s] = [2]int{y0, y1}
 		s := s
 		c.hits = append(c.hits, hit{0, y0, m.w, y1, func() tea.Cmd { return m.setFocus(s) }})
+		top := y1 - len(b.lines)
 		for _, h := range b.hits {
-			h.x0, h.x1, h.y0, h.y1 = h.x0+gutter, h.x1+gutter, h.y0+y0, h.y1+y0
+			h.x0, h.x1, h.y0, h.y1 = h.x0+gutter, h.x1+gutter, h.y0+top, h.y1+top
 			c.hits = append(c.hits, h)
 		}
 	}
@@ -258,17 +319,6 @@ func (m *model) formBody(c *canvas) {
 			c.add("  " + m.pal.faint().Render(l))
 		}
 	}
-}
-
-func (m *model) label(s section) string {
-	name := map[section]string{
-		secLink: "Link", secMode: "Mode", secVideo: "Video", secAudio: "Audio", secContainer: "Container",
-		secCodec: "Codecs", secMeta: "Metadata", secName: "File name", secFolder: "Folder", secJobs: "Downloads",
-	}[s]
-	if s == m.focus {
-		return m.pal.brand().Render(name)
-	}
-	return m.pal.dimmed().Render(name)
 }
 
 func (m *model) block(s section, cw int) block {
@@ -289,11 +339,16 @@ func (m *model) block(s section, cw int) block {
 	return m.chipsBlock(s, cw)
 }
 
-// field draws a text field w cells wide; the cursor shows while focused.
+// field draws a text field w cells wide; the cursor shows while focused,
+// and a focused field is tinted.
 func (m *model) field(in *textinput.Model, w int) string {
 	in.SetWidth(max(w-2, 1))
 	v := in.View()
-	st := lipgloss.NewStyle().Background(m.pal.chip)
+	bg := m.pal.chip
+	if in.Focused() {
+		bg = m.pal.accentSoft
+	}
+	st := lipgloss.NewStyle().Background(bg)
 	if d := w - 2 - ansi.StringWidth(v); d > 0 {
 		v += st.Render(strings.Repeat(" ", d))
 	}
@@ -304,9 +359,9 @@ func (m *model) button(label string, on bool, focused bool) string {
 	p := m.pal
 	switch {
 	case !on:
-		return p.chipStyle(false, false, true).Render(" " + label + " ")
+		return lipgloss.NewStyle().Foreground(p.off).Background(p.chip).Render(" " + label + " ")
 	case focused:
-		return p.chipStyle(true, false, false).Render(" " + label + " ")
+		return lipgloss.NewStyle().Foreground(p.onAccent).Background(p.accent).Bold(true).Render(" " + label + " ")
 	}
 	return lipgloss.NewStyle().Foreground(p.accent).Background(p.chip).Bold(true).Render(" " + label + " ")
 }
@@ -328,21 +383,35 @@ func (m *model) linkBlock(cw int) block {
 	return b
 }
 
+// saveLabel is the name of a field of the Save group, as wide as the widest.
+func (m *model) saveLabel(s section, name string) string {
+	st := m.pal.dimmed()
+	if s == m.focus {
+		st = m.pal.brand()
+	}
+	return st.Render(pad(name, 8))
+}
+
 func (m *model) nameBlock(cw int) block {
 	ext := ""
 	if m.p != nil {
 		ext = m.p.ext
 	}
-	e := m.pal.faint().Render(ext)
-	w := cw - ansi.StringWidth(ext) - 1
-	if ext == "" {
-		w = cw
-	}
-	return block{lines: []string{m.field(&m.name, w) + " " + e}}
+	return block{lines: []string{m.saveLabel(secName, "Name") + m.field(&m.name, m.saveFieldW(cw)) + " " + m.pal.faint().Render(ext)}}
 }
 
 func (m *model) folderBlock(cw int) block {
-	return block{lines: []string{m.field(&m.dir, cw)}}
+	return block{lines: []string{m.saveLabel(secFolder, "Folder") + m.field(&m.dir, m.saveFieldW(cw))}}
+}
+
+// saveFieldW is the width of the name and folder fields: one width, with
+// room after the name for its extension.
+func (m *model) saveFieldW(cw int) int {
+	ext := 4
+	if m.p != nil {
+		ext = max(ansi.StringWidth(m.p.ext), ext)
+	}
+	return max(cw-8-ext-1, 8)
 }
 
 func (m *model) downloadBlock(cw int) block {
@@ -357,46 +426,56 @@ func (m *model) downloadBlock(cw int) block {
 	case pk.needFF:
 		text, style = pk.ffWhy, p.caution()
 	}
-	bw := ansi.StringWidth(btn)
-	b := block{}
+	bw := ansi.StringWidth(btn) + 8
+	b := block{lines: []string{""}}
 	for i, l := range wrap(text, max(cw-bw-2, 10)) {
 		if i == 0 {
-			b.lines = append(b.lines, btn+"  "+style.Render(l))
+			b.lines = append(b.lines, strings.Repeat(" ", 8)+btn+"  "+style.Render(l))
 		} else {
 			b.lines = append(b.lines, strings.Repeat(" ", bw+2)+style.Render(l))
 		}
 	}
-	if len(b.lines) == 0 {
-		b.lines = []string{btn}
+	if len(b.lines) == 1 {
+		b.lines = append(b.lines, strings.Repeat(" ", 8)+btn)
 	}
-	b.hits = append(b.hits, hit{0, 0, bw, 1, func() tea.Cmd { return tea.Batch(m.setFocus(secDownload), m.download()) }})
+	b.hits = append(b.hits, hit{8, 1, bw, 2, func() tea.Cmd { return tea.Batch(m.setFocus(secDownload), m.download()) }})
 	return b
 }
 
 // chipsBlock draws the rows of choices of a section, wrapping long rows.
+// The chosen choice has a filled dot and bright text; under the keyboard
+// it is a filled chip, so where the arrows act is plain to see.
 func (m *model) chipsBlock(s section, cw int) block {
+	p := m.pal
 	rows := m.rows(s)
 	var b block
 	tw := 0
 	for _, r := range rows {
 		if r.title != "" {
-			tw = max(tw, ansi.StringWidth(r.title)+1)
+			tw = max(tw, ansi.StringWidth(r.title)+2)
 		}
 	}
 	for ri, r := range rows {
+		live := s == m.focus && ri == m.sub
+		title := p.faint()
+		if live && len(rows) > 1 {
+			title = p.brand()
+		}
 		x, first := tw, true
-		line := m.pal.faint().Render(pad(r.title, tw))
+		line := title.Render(pad(r.title, tw))
 		for ci, c := range r.chips {
-			focused := s == m.focus && ri == m.sub
-			text := fit(" "+c.label+" ", max(cw-tw, 4))
+			chosen := ci == r.sel
+			dot := "○ "
+			if chosen {
+				dot = "● "
+			}
+			text := fit(" "+dot+c.label+" ", max(cw-tw, 6))
 			w := ansi.StringWidth(text)
 			if x+w > cw && !first {
 				b.lines = append(b.lines, line)
 				line, x = strings.Repeat(" ", tw), tw
 			}
-			chosen := ci == r.sel
-			style := m.pal.chipStyle(chosen, focused && ci == m.cursor, c.off)
-			line += style.Render(text) + " "
+			line += p.choice(chosen, live && ci == m.cursor, c.off).Render(text) + " "
 			b.hits = append(b.hits, hit{x, len(b.lines), x + w, len(b.lines) + 1, func() tea.Cmd { return m.clickChip(s, ri, ci) }})
 			x += w + 1
 			first = false
@@ -404,7 +483,7 @@ func (m *model) chipsBlock(s section, cw int) block {
 		b.lines = append(b.lines, line)
 	}
 	if s == secVideo && m.p != nil && m.p.ownAud && m.p.f.mode == media.Muxed {
-		b.lines = append(b.lines, m.pal.faint().Render("The sound comes with this video."))
+		b.lines = append(b.lines, p.faint().Render("The sound comes with this video."))
 	}
 	if len(b.lines) == 0 {
 		b.lines = []string{""}
@@ -490,7 +569,6 @@ func (m *model) previewBody(c *canvas) {
 			c.add("  " + left + "  " + r)
 		}
 	}
-	c.add("")
 }
 
 // ---- downloads
@@ -499,12 +577,15 @@ func (m *model) jobsBlock(cw int) block {
 	p := m.pal
 	var b block
 	for i, j := range m.jobs {
-		y := len(b.lines)
-		mark := " "
-		if i == m.jobSel && m.focus == secJobs {
-			mark = p.brand().Render("›")
+		if i > 0 {
+			b.lines = append(b.lines, "")
 		}
-		b.lines = append(b.lines, mark+p.text().Render(fit(j.names, cw-1)))
+		y := len(b.lines)
+		mark, name := " ", p.text()
+		if i == m.jobSel && m.focus == secJobs {
+			mark, name = p.brand().Render("›"), p.brand()
+		}
+		b.lines = append(b.lines, mark+name.Render(fit(j.names, cw-1)))
 		var detail string
 		switch j.phase {
 		case engine.Downloading, engine.Processing:

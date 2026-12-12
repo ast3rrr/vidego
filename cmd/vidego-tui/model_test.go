@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -162,7 +163,7 @@ func newHarness(t *testing.T, be *fakeBackend, o options) *harness {
 		h.sent = append(h.sent, msg)
 		h.mu.Unlock()
 	}
-	h.m.Update(tea.WindowSizeMsg{Width: 100, Height: 34})
+	h.m.Update(tea.WindowSizeMsg{Width: 100, Height: 60})
 	return h
 }
 
@@ -351,7 +352,7 @@ func TestFetchLoadsTheVideo(t *testing.T) {
 	if got := h.be.probes; len(got) != 1 || got[0] != "https://youtu.be/abc" {
 		t.Errorf("probed %v", got)
 	}
-	for _, want := range []string{"Me at the zoo", "jawed · 0:19 · youtube", "Best video", "2160p60", "Video + Audio", "File name", "Download"} {
+	for _, want := range []string{"Me at the zoo", "jawed · 0:19 · youtube", "Best video", "2160p60", "Video + Audio", "Name", "Download"} {
 		h.wantScreen(want)
 	}
 	if h.m.focus != secDownload {
@@ -640,12 +641,13 @@ func TestWithoutFFmpegOptionsAreDimmed(t *testing.T) {
 		t.Errorf("flash %q", h.m.flash)
 	}
 	h.wantScreen("needs ffmpeg")
-	// The styled row shows it struck through.
-	if !strings.Contains(h.m.render(), "\x1b[9") && !strings.Contains(h.m.render(), ";9;") && !strings.Contains(h.m.render(), ";9m") {
-		t.Error("dimmed chips are not struck through")
+	// The styled row shows it in the color of what is unavailable.
+	r, g, b, _ := h.m.pal.off.RGBA()
+	if off := fmt.Sprintf("38;2;%d;%d;%d", r>>8, g>>8, b>>8); !strings.Contains(h.m.render(), off) {
+		t.Error("dimmed chips are not dimmed")
 	}
 	// The header says so.
-	h.wantScreen("ffmpeg not found (i)")
+	h.wantScreen("ffmpeg not found")
 	// Download is refused for nothing here, but converting is dimmed:
 	h.m.setFocus(secCodec)
 	for _, c := range h.m.rows(secCodec)[0].chips[1:] {
@@ -757,7 +759,7 @@ func TestUpdateNoticeInTheHeader(t *testing.T) {
 	if !called {
 		t.Fatal("the update check did not run")
 	}
-	h.wantScreen("v1.1.0 available. Run vidego-tui update.")
+	h.wantScreen("v1.1.0 is out. Run vidego-tui update to get it.")
 	h.wantScreen("Vidego v1.0.0")
 }
 
@@ -1333,5 +1335,31 @@ func TestMetaMouse(t *testing.T) {
 	click("Verse")
 	if it := h.m.metaCur(); it.kind != mkChapter || it.row != 1 || h.m.metaEdit != 2 {
 		t.Errorf("stop %+v edit %d", it, h.m.metaEdit)
+	}
+}
+
+// Esc takes the keyboard back to the link from anywhere in the form, and
+// the legend at the bottom left says what the keys do there.
+func TestEscBackAndLegend(t *testing.T) {
+	h := fetched(t, okTools())
+	h.m.setFocus(secContainer)
+	lines := strings.Split(h.screen(), "\n")
+	last := lines[len(lines)-1]
+	for _, want := range []string{"←→  choose", "↑↓  move", "tab  next section", "esc  to the link"} {
+		if !strings.Contains(last, want) {
+			t.Errorf("legend %q lacks %q", last, want)
+		}
+	}
+	if !strings.HasPrefix(last, "  ←→") {
+		t.Errorf("the legend is not at the bottom left: %q", last)
+	}
+	h.press("esc")
+	if h.m.focus != secLink {
+		t.Errorf("focus %v after Esc, want the link", h.m.focus)
+	}
+	// On the link, Esc while loading cancels the fetch instead.
+	lines = strings.Split(h.screen(), "\n")
+	if last := lines[len(lines)-1]; !strings.Contains(last, "fetch") || strings.Contains(last, "to the link") {
+		t.Errorf("link legend %q", last)
 	}
 }

@@ -100,13 +100,13 @@ The screen has the same choices as the desktop app, and a downloads list at the 
 | Left, Right (or h, l) | Change the choice in a row |
 | Up, Down (or k, j) | Move to the next row or section |
 | Enter | Fetch the link, or start the download |
-| Esc | Cancel a fetch |
+| Esc | Cancel a fetch, or go back to the link field |
 | x | Cancel or remove the selected download |
 | i | Install ffmpeg |
 | ? | Show all keys |
 | q, Ctrl+C | Quit. If downloads are running, `vidego-tui` asks first. |
 
-You can also click choices and scroll with the mouse wheel. Pasting a link anywhere outside a text field fetches it.
+The bottom-left corner lists the keys that work where you are. You can also click choices and scroll with the mouse wheel. Pasting a link anywhere outside a text field fetches it.
 
 In the **Metadata** section, press Space to turn **Write metadata** or the cover art on or off, and type into a tag field to edit it. On a chapter row, press `a` to add a chapter, `x` to remove the row, `r` to restore the video's chapters, and Enter to edit the row's start and title. Press Esc to stop editing.
 

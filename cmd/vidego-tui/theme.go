@@ -13,7 +13,8 @@ type palette struct {
 	fg, dim, muted, line         color.Color
 	accent, onAccent, accentSoft color.Color
 	good, risk, warn             color.Color
-	chip                         color.Color // the face of a choice that is not chosen
+	chip                         color.Color // the face of a key cap, a field, a button
+	off                          color.Color // a choice that is unavailable
 }
 
 func newPalette(dark bool) palette {
@@ -30,7 +31,8 @@ func newPalette(dark bool) palette {
 		good:       ld(lipgloss.Color("#177A52"), lipgloss.Color("#8CE0B4")),
 		risk:       ld(lipgloss.Color("#CF403D"), lipgloss.Color("#FF9B9B")),
 		warn:       ld(lipgloss.Color("#94620F"), lipgloss.Color("#E8C48A")),
-		chip:       ld(lipgloss.Color("#E4E4E4"), lipgloss.Color("#262626")),
+		chip:       ld(lipgloss.Color("#E4E4E4"), lipgloss.Color("#2A2A2A")),
+		off:        ld(lipgloss.Color("#ABABAB"), lipgloss.Color("#555555")),
 	}
 }
 
@@ -44,18 +46,36 @@ func (p palette) bad() lipgloss.Style     { return lipgloss.NewStyle().Foregroun
 func (p palette) ok() lipgloss.Style      { return lipgloss.NewStyle().Foreground(p.good) }
 func (p palette) caution() lipgloss.Style { return lipgloss.NewStyle().Foreground(p.warn) }
 
-// chipStyle is a choice of a row: chosen, under the cursor, or unavailable.
+// choice is the look of one choice of a row: chosen or not, under the
+// keyboard or not, available or not.
+func (p palette) choice(chosen, cursor, off bool) lipgloss.Style {
+	s := lipgloss.NewStyle()
+	switch {
+	case cursor && off:
+		return s.Foreground(p.off).Background(p.chip)
+	case off:
+		return s.Foreground(p.off)
+	case cursor && chosen:
+		return s.Foreground(p.onAccent).Background(p.accent).Bold(true)
+	case cursor:
+		return s.Foreground(p.fg).Background(p.chip)
+	case chosen:
+		return s.Foreground(p.fg).Bold(true)
+	}
+	return s.Foreground(p.muted)
+}
+
+// chipStyle is a switch of the Metadata section: on, under the keyboard,
+// or unavailable.
 func (p palette) chipStyle(chosen, cursor, off bool) lipgloss.Style {
 	s := lipgloss.NewStyle()
 	switch {
-	case off && cursor:
-		return s.Foreground(p.muted).Background(p.chip).Strikethrough(true).Underline(true)
 	case off:
-		return s.Foreground(p.muted).Faint(true).Strikethrough(true)
+		return s.Foreground(p.off)
 	case chosen:
 		return s.Foreground(p.onAccent).Background(p.accent).Bold(true)
 	case cursor:
-		return s.Foreground(p.fg).Background(p.chip).Underline(true)
+		return s.Foreground(p.fg).Background(p.chip)
 	}
-	return s.Foreground(p.dim).Background(p.chip)
+	return s.Foreground(p.dim)
 }

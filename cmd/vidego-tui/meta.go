@@ -264,21 +264,21 @@ func btoi(b bool) int {
 	return 0
 }
 
-// metaFooter is the keys of the section, for the stop it is on.
-func (m *model) metaFooter() string {
+// metaLegend is the keys of the section, for the stop it is on.
+func (m *model) metaLegend() []legend {
 	m.clampMeta()
 	if m.metaEdit > 0 {
-		return "Tab start/title · Enter or Esc done · Ctrl+C quit"
+		return []legend{{"tab", "start or title"}, {"⏎", "done"}, {"esc", "done"}, {"ctrl+c", "quit"}}
 	}
 	switch m.metaCur().kind {
 	case mkToggle, mkCover:
-		return "Space switch · ↑/↓ or Tab next · Enter on a field: download · ? help"
+		return []legend{{"space", "switch"}, {"↑↓", "move"}, {"⏎", "download"}, {"esc", "to the link"}, {"?", "help"}}
 	case mkTag:
-		return "Type · Tab/↑/↓ next · Enter download · ? help"
+		return []legend{{"type", "edit"}, {"↑↓", "move"}, {"⏎", "download"}, {"esc", "to the link"}}
 	case mkChapters:
-		return "a add chapter · r reset to the video's · ↑/↓ next · ? help"
+		return []legend{{"a", "add chapter"}, {"r", "reset to the video's"}, {"↑↓", "move"}, {"esc", "to the link"}, {"?", "help"}}
 	}
-	return "Enter edit · a add · x remove · r reset · ↑/↓ next · ? help"
+	return []legend{{"⏎", "edit"}, {"a", "add"}, {"x", "remove"}, {"r", "reset"}, {"↑↓", "move"}, {"esc", "to the link"}}
 }
 
 // metaBlock draws the section.

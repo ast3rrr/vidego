@@ -187,11 +187,13 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 		if m.focus == secMeta && m.metaEdit > 0 {
 			break // leaves the chapter's text
 		}
+		m.flash = ""
 		if m.probing {
 			m.cancelProbe()
+			return nil
 		}
-		m.flash = ""
-		return nil
+		// Back to the link, to paste another.
+		return m.setFocus(secLink)
 	case "tab":
 		if m.focus == secMeta {
 			break // the section steps through its own stops
@@ -364,7 +366,7 @@ Tab / Shift+Tab    next / previous section
 ↑ ↓  (k j)         next row, or the section above / below
 Enter              fetch the link; anywhere else, download
                    (in a chapter row: edit it)
-Esc                cancel a fetch
+Esc                cancel a fetch; anywhere else, back to the link
 x                  cancel a download, or remove a finished one
 Space              in Metadata: switch writing on or off, or the cover
 a  x  r            on a chapter row: add one, remove it, reset to the video's
