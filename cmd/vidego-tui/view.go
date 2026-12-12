@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -198,6 +199,8 @@ func (m *model) footer() []string {
 		keys = "Enter fetch · Tab next · Esc cancel fetch · ? help · Ctrl+C quit"
 	case m.focus == secJobs:
 		keys = "↑/↓ select · x cancel/remove · Tab next · ? help · q quit"
+	case m.focus == secMeta:
+		keys = m.metaFooter()
 	case m.focus == secName || m.focus == secFolder:
 		keys = "Enter download · Tab next · Shift+Tab back · Ctrl+C quit"
 	case m.focus == secDownload:
@@ -260,7 +263,7 @@ func (m *model) formBody(c *canvas) {
 func (m *model) label(s section) string {
 	name := map[section]string{
 		secLink: "Link", secMode: "Mode", secVideo: "Video", secAudio: "Audio", secContainer: "Container",
-		secCodec: "Codecs", secName: "File name", secFolder: "Folder", secJobs: "Downloads",
+		secCodec: "Codecs", secMeta: "Metadata", secName: "File name", secFolder: "Folder", secJobs: "Downloads",
 	}[s]
 	if s == m.focus {
 		return m.pal.brand().Render(name)
@@ -272,6 +275,8 @@ func (m *model) block(s section, cw int) block {
 	switch s {
 	case secLink:
 		return m.linkBlock(cw)
+	case secMeta:
+		return m.metaBlock(cw)
 	case secName:
 		return m.nameBlock(cw)
 	case secFolder:
@@ -285,8 +290,7 @@ func (m *model) block(s section, cw int) block {
 }
 
 // field draws a text field w cells wide; the cursor shows while focused.
-func (m *model) field(s section, w int) string {
-	in := m.input(s)
+func (m *model) field(in *textinput.Model, w int) string {
 	in.SetWidth(max(w-2, 1))
 	v := in.View()
 	st := lipgloss.NewStyle().Background(m.pal.chip)
@@ -311,7 +315,7 @@ func (m *model) linkBlock(cw int) block {
 	p := m.pal
 	btn := m.button("Fetch ⏎", m.url.Value() != "", false)
 	bw := ansi.StringWidth(btn)
-	b := block{lines: []string{m.field(secLink, cw-bw-1) + " " + btn}}
+	b := block{lines: []string{m.field(&m.url, cw-bw-1) + " " + btn}}
 	b.hits = append(b.hits, hit{cw - bw, 0, cw, 1, func() tea.Cmd { return tea.Batch(m.setFocus(secLink), m.fetch()) }})
 	switch {
 	case m.probing:
@@ -334,11 +338,11 @@ func (m *model) nameBlock(cw int) block {
 	if ext == "" {
 		w = cw
 	}
-	return block{lines: []string{m.field(secName, w) + " " + e}}
+	return block{lines: []string{m.field(&m.name, w) + " " + e}}
 }
 
 func (m *model) folderBlock(cw int) block {
-	return block{lines: []string{m.field(secFolder, cw)}}
+	return block{lines: []string{m.field(&m.dir, cw)}}
 }
 
 func (m *model) downloadBlock(cw int) block {

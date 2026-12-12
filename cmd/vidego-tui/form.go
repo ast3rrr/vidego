@@ -3,7 +3,10 @@ package main
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ast3rrr/vidego/internal/media"
 )
@@ -83,6 +86,19 @@ type picker struct {
 
 	bestVideo, bestAudio string // for the summary
 
+	// Metadata: the Write metadata switch (remembered), what the fields edit,
+	// and what the current containers can keep of it. Chapters are kept as
+	// text, the way they are typed.
+	metaOn      bool
+	tags        media.Meta // the text fields and Cover; chapters are in chRows
+	chRows      []*chRow
+	tagFields   []media.Field // the fields at least one output keeps
+	tagCover    bool          // an output keeps a cover
+	tagChapters bool          // an output keeps chapters
+	tagNote     string        // what the containers drop
+	tagReq      *media.Meta   // what the request carries; nil when off
+	tagErr      string        // what is wrong with the chapters' starts
+
 	// Derived from the form by revalidate.
 	cur      media.Request
 	planErr  string
@@ -96,7 +112,8 @@ type picker struct {
 
 // newPicker shows a probed video with the defaults, then the saved choices.
 func newPicker(info *media.Info, ffmpeg bool, ffInstall, dir string, pr prefs) *picker {
-	a := &picker{info: info, ffmpeg: ffmpeg, ffInstall: ffInstall, dir: dir, gsel: -1, asel: -1}
+	a := &picker{info: info, ffmpeg: ffmpeg, ffInstall: ffInstall, dir: dir, gsel: -1, asel: -1, metaOn: pr.Meta}
+	a.loadTags()
 	a.vcontOpts = newOpts(media.VideoContainers(), media.Container.Label)
 	a.acontOpts = newOpts(media.AudioContainers(), media.Container.Label)
 	a.vcodecOpts = newOpts(media.VideoTargets(), media.Codec.Label)
@@ -149,7 +166,7 @@ func (a *picker) prefs() prefs {
 	f := a.f
 	return prefs{Set: true, Dir: a.dir, Mode: int(f.mode),
 		VContainer: string(f.vcont), AContainer: string(f.acont),
-		VCodec: string(f.vcodec), ACodec: string(f.acodec)}
+		VCodec: string(f.vcodec), ACodec: string(f.acodec), Meta: a.metaOn}
 }
 
 // qualityLabel is a video format's resolution as chips and tiles show it:
@@ -235,6 +252,7 @@ func (a *picker) request(f form, name, dir string) media.Request {
 	if m == media.Separate || m == media.AudioOnly {
 		r.AudioContainer = f.acont
 	}
+	r.Meta = a.tagReq
 	return r
 }
 
@@ -395,6 +413,8 @@ func (a *picker) settleAny(f form) (form, bool) {
 // runs when an input changes.
 func (a *picker) revalidate() {
 	f := &a.f
+	a.refreshTags()
+	a.buildTags()
 	r := a.request(*f, a.name, a.dir)
 	a.cur = r
 	a.reencode = (f.mode.WantsVideo() && r.VideoCodec != media.Copy) || (f.mode.WantsAudio() && r.AudioCodec != media.Copy)
@@ -420,6 +440,9 @@ func (a *picker) revalidate() {
 				a.needFF, a.ffWhy = true, why+" "+a.ffInstall
 			}
 		}
+	}
+	if a.planErr == "" && a.tagErr != "" {
+		a.planErr = a.tagErr
 	}
 	a.refreshOptions()
 }
@@ -547,4 +570,115 @@ func (a *picker) setVideo(id string) {
 func (a *picker) setAudio(id string) {
 	a.f = a.withAudio(a.f, id)
 	a.revalidate()
+}
+
+// chRow is one chapter as the form edits it: its start as the user typed it.
+type chRow struct{ start, title string }
+
+// tagsTip is why the Metadata switch is dim.
+func (a *picker) tagsTip() string { return "Writing tags needs ffmpeg. " + a.ffInstall }
+
+// loadTags prefills the tags from what the video says.
+func (a *picker) loadTags() {
+	a.tags = media.DefaultMeta(a.info)
+	a.setChapterRows(a.tags.Chapters)
+	a.tags.Chapters = nil
+}
+
+func (a *picker) setChapterRows(cs []media.Chapter) {
+	a.chRows = make([]*chRow, len(cs))
+	for i, c := range cs {
+		a.chRows[i] = &chRow{start: media.FormatClock(c.Start), title: c.Title}
+	}
+}
+
+// addChapter adds a chapter after the last: half a minute on, or half way
+// to the end of a short video.
+func (a *picker) addChapter() {
+	var start time.Duration
+	if n := len(a.chRows); n > 0 {
+		last, err := media.ParseClock(a.chRows[n-1].start)
+		if err != nil {
+			last = 0
+		}
+		start = last + 30*time.Second
+		if d := a.info.Duration; d > 0 && start >= d {
+			start = (last + (d-last)/2).Round(time.Second)
+			if start <= last {
+				start = last + time.Second
+			}
+		}
+	}
+	a.chRows = append(a.chRows, &chRow{start: media.FormatClock(start)})
+	a.revalidate()
+}
+
+func (a *picker) removeChapter(i int) {
+	if i >= 0 && i < len(a.chRows) {
+		a.chRows = slices.Delete(a.chRows, i, i+1)
+		a.revalidate()
+	}
+}
+
+// resetChapters brings back the video's own chapters.
+func (a *picker) resetChapters() {
+	a.setChapterRows(a.info.Chapters)
+	a.revalidate()
+}
+
+// chapterName is what an untitled chapter is called.
+func chapterName(i int) string { return "Chapter " + strconv.Itoa(i+1) }
+
+// refreshTags works out what the current containers can hold: the fields,
+// chapters and cover of at least one output, and a line on what they drop.
+func (a *picker) refreshTags() {
+	var cs []media.Container
+	if a.f.mode.WantsVideo() {
+		cs = append(cs, a.f.vcont)
+	}
+	if a.f.mode == media.Separate || a.f.mode == media.AudioOnly {
+		cs = append(cs, a.f.acont)
+	}
+	a.tagFields, a.tagCover, a.tagChapters = a.tagFields[:0], false, false
+	var notes []string
+	for _, c := range cs {
+		s := c.MetaSupport()
+		a.tagCover = a.tagCover || s.Cover
+		a.tagChapters = a.tagChapters || s.Chapters
+		if d := c.Drops(); d != "" && !slices.Contains(notes, d) {
+			notes = append(notes, d)
+		}
+	}
+	for _, f := range media.Fields() {
+		for _, c := range cs {
+			if c.MetaSupport().Has(f) {
+				a.tagFields = append(a.tagFields, f)
+				break
+			}
+		}
+	}
+	a.tagNote = strings.Join(notes, " ")
+}
+
+// buildTags reads the form into the request's Meta: nil unless writing
+// metadata is on (and possible), and says what is wrong with a chapter's
+// start in tagErr.
+func (a *picker) buildTags() {
+	a.tagReq, a.tagErr = nil, ""
+	if !a.metaOn || !a.ffmpeg {
+		return
+	}
+	m := a.tags
+	m.Chapters = nil
+	for i, r := range a.chRows {
+		d, err := media.ParseClock(r.start)
+		if err != nil {
+			if a.tagChapters && a.tagErr == "" {
+				a.tagErr = fmt.Sprintf("Chapter %d: %s", i+1, err.Error())
+			}
+			continue
+		}
+		m.Chapters = append(m.Chapters, media.Chapter{Start: d, Title: r.title})
+	}
+	a.tagReq = &m
 }

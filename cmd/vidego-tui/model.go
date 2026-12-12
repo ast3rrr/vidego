@@ -31,6 +31,7 @@ const (
 	secAudio
 	secContainer
 	secCodec
+	secMeta
 	secName
 	secFolder
 	secDownload
@@ -129,11 +130,15 @@ type model struct {
 	ticking   bool
 
 	// What the last View laid out, for the mouse.
-	hits    []hit
-	secY    map[section][2]int
-	bodyTop int // the screen row the body starts at
-	bodyH   int
-	spot    imgSpot // where the body leaves room for the picture
+	tagIn    [8]textinput.Model   // one per media.Field
+	chIn     [][2]textinput.Model // start and title of each chapter
+	metaEdit int                  // 0: the chapter row has the keys; 1, 2: its start or title is edited
+	inStyles textinput.Styles
+	hits     []hit
+	secY     map[section][2]int
+	bodyTop  int // the screen row the body starts at
+	bodyH    int
+	spot     imgSpot // where the body leaves room for the picture
 }
 
 func newModel(be backend, o options) *model {
@@ -143,8 +148,14 @@ func newModel(be backend, o options) *model {
 	m := &model{be: be, opts: o, send: func(tea.Msg) {}, follow: true, tickEvery: 120 * time.Millisecond}
 	m.pic.mode = o.Images
 	m.url, m.name, m.dir = textinput.New(), textinput.New(), textinput.New()
-	for _, in := range []*textinput.Model{&m.url, &m.name, &m.dir} {
+	for i := range m.tagIn {
+		m.tagIn[i] = newField()
+	}
+	for _, in := range m.allInputs() {
 		in.Prompt = ""
+	}
+	for _, f := range media.Fields() {
+		m.tagIn[f].Placeholder = map[media.Field]string{media.TagYear: "2024", media.TagTrack: "3 or 3/12"}[f]
 	}
 	m.url.Placeholder = "Paste a YouTube link"
 	m.name.Placeholder = "File name"
@@ -169,7 +180,8 @@ func (m *model) setDark(dark bool) {
 		s.Prompt = s.Text
 	}
 	st.Cursor.Color = m.pal.accent
-	for _, in := range []*textinput.Model{&m.url, &m.name, &m.dir} {
+	m.inStyles = st
+	for _, in := range m.allInputs() {
 		in.SetStyles(st)
 	}
 }
@@ -222,7 +234,7 @@ func (m *model) sections() []section {
 		if m.p.f.mode.WantsAudio() && !m.p.ownAud {
 			out = append(out, secAudio)
 		}
-		out = append(out, secContainer, secCodec, secName, secFolder, secDownload)
+		out = append(out, secContainer, secCodec, secMeta, secName, secFolder, secDownload)
 	}
 	if len(m.jobs) > 0 {
 		out = append(out, secJobs)
@@ -230,16 +242,34 @@ func (m *model) sections() []section {
 	return out
 }
 
-func (m *model) isText(s section) bool { return s == secLink || s == secName || s == secFolder }
+// isText reports whether the keys go to a text field now.
+func (m *model) isText(section) bool { return m.active() != nil }
 
-func (m *model) input(s section) *textinput.Model {
-	switch s {
+// active is the text field that has the keyboard, nil when none has.
+func (m *model) active() *textinput.Model {
+	switch m.focus {
+	case secLink:
+		return &m.url
 	case secName:
 		return &m.name
 	case secFolder:
 		return &m.dir
+	case secMeta:
+		return m.metaInput()
 	}
-	return &m.url
+	return nil
+}
+
+// allInputs is every text field there is.
+func (m *model) allInputs() []*textinput.Model {
+	ins := []*textinput.Model{&m.url, &m.name, &m.dir}
+	for i := range m.tagIn {
+		ins = append(ins, &m.tagIn[i])
+	}
+	for i := range m.chIn {
+		ins = append(ins, &m.chIn[i][0], &m.chIn[i][1])
+	}
+	return ins
 }
 
 // refocus puts the keyboard where m.focus is: the focused text field gets
@@ -255,9 +285,10 @@ func (m *model) refocus() tea.Cmd {
 		m.focus = secs[0]
 	}
 	var cmd tea.Cmd
-	for _, s := range []section{secLink, secName, secFolder} {
-		in := m.input(s)
-		if s == m.focus && m.tools.YTDLP && !m.set.open && !m.help {
+	m.clampMeta()
+	act := m.active()
+	for _, in := range m.allInputs() {
+		if in == act && m.tools.YTDLP && !m.set.open && !m.help {
 			cmd = in.Focus()
 		} else {
 			in.Blur()
@@ -276,9 +307,12 @@ func (m *model) moveFocus(d int) tea.Cmd {
 			if i+d < 0 || i+d >= len(secs) {
 				return nil
 			}
-			m.focus, m.sub = secs[i+d], 0
+			m.focus, m.sub, m.metaEdit = secs[i+d], 0, 0
 			if d < 0 {
 				m.sub = max(len(m.rows(m.focus))-1, 0)
+				if m.focus == secMeta {
+					m.sub = max(len(m.metaItems())-1, 0)
+				}
 			}
 			return m.refocus()
 		}
@@ -341,8 +375,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.tick()
 	}
 	// Anything else (the cursor's blinking) belongs to the focused field.
-	if m.isText(m.focus) && !m.set.open {
-		in := m.input(m.focus)
+	if in := m.active(); in != nil && !m.set.open {
 		var cmd tea.Cmd
 		*in, cmd = in.Update(msg)
 		return m, cmd
@@ -460,6 +493,7 @@ func (m *model) load(p source.Provider, info *media.Info) {
 	m.meta = meta
 	m.p = newPicker(info, m.tools.FFmpeg, "Press i to see how to install ffmpeg.", expandTilde(m.dir.Value()), m.opts.Prefs)
 	m.name.SetValue(m.p.name)
+	m.syncMetaInputs()
 	m.sub = 0
 	m.flash = ""
 }
@@ -475,8 +509,7 @@ func fmtDuration(d time.Duration) string {
 // paste takes pasted text: a text field gets it, and a link pasted while
 // the keyboard is elsewhere is fetched.
 func (m *model) paste(msg tea.PasteMsg) tea.Cmd {
-	if m.isText(m.focus) && !m.set.open {
-		in := m.input(m.focus)
+	if in := m.active(); in != nil && !m.set.open {
 		var cmd tea.Cmd
 		*in, cmd = in.Update(msg)
 		m.formChanged(m.focus)
@@ -502,18 +535,23 @@ func (m *model) formChanged(s section) {
 	case secFolder:
 		m.p.dir = expandTilde(m.dir.Value())
 		m.p.revalidate()
+	case secMeta:
+		m.readMeta()
+		m.p.revalidate()
 	}
 }
 
 // save remembers the choices.
 func (m *model) save() {
-	if m.p == nil || m.opts.Save == nil {
+	if m.p == nil {
 		return
 	}
 	pr := m.p.prefs()
 	if pr != m.opts.Prefs {
 		m.opts.Prefs = pr
-		m.opts.Save(pr)
+		if m.opts.Save != nil {
+			m.opts.Save(pr)
+		}
 	}
 }
 

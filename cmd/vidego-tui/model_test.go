@@ -285,6 +285,8 @@ func keyMsg(k string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyUp}
 	case "down":
 		return tea.KeyPressMsg{Code: tea.KeyDown}
+	case "space":
+		return tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 	case "ctrl+c":
 		return tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
 	}
@@ -792,7 +794,7 @@ func TestTabWalksTheSections(t *testing.T) {
 		seen = append(seen, h.m.focus)
 		h.press("tab")
 	}
-	want := []section{secLink, secMode, secVideo, secAudio, secContainer, secCodec, secName, secFolder, secDownload, secDownload}
+	want := []section{secLink, secMode, secVideo, secAudio, secContainer, secCodec, secMeta, secName, secFolder, secDownload, secDownload}
 	if !reflect.DeepEqual(seen[:len(want)-1], want[:len(want)-1]) {
 		t.Errorf("order %v", seen)
 	}
@@ -986,4 +988,350 @@ func TestNameWithSlashIsRefused(t *testing.T) {
 		t.Error("a bad name was submitted")
 	}
 	h.wantScreen("can't contain")
+}
+
+// ---- metadata
+
+// metaInfo is testInfo with what a music video knows.
+func metaInfo() *media.Info {
+	in := testInfo()
+	in.Title = "Song (Official Video)"
+	in.Track, in.Artist, in.Album, in.Genre = "Song", "The Band", "The Album", "Rock"
+	in.ReleaseYear = 2019
+	in.Cover = "https://example.invalid/cover.jpg"
+	in.Duration = 200 * time.Second
+	in.Chapters = []media.Chapter{{Start: 0, Title: "Intro"}, {Start: 5 * time.Second, Title: "Verse"}}
+	return in
+}
+
+func metaHarness(t *testing.T, tools toolset, o options) *harness {
+	t.Helper()
+	be := &fakeBackend{tools: tools, info: metaInfo()}
+	h := newHarness(t, be, o)
+	h.m.url.SetValue("https://youtu.be/abc")
+	h.run(h.m.fetch())
+	if h.m.p == nil {
+		t.Fatalf("nothing loaded: %q", h.m.fetchErr)
+	}
+	return h
+}
+
+// metaOn focuses the Metadata section and switches writing on.
+func metaOn(h *harness) {
+	h.m.setFocus(secMeta)
+	h.press("space")
+}
+
+func typeIn(h *harness, s string) { h.typeText(s) }
+
+// stopOn walks the section's stops until the item is under the focus.
+func stopOn(t *testing.T, h *harness, want metaItem) {
+	t.Helper()
+	h.m.setFocus(secMeta)
+	for i, it := range h.m.metaItems() {
+		if it == want {
+			h.m.metaStop(i)
+			return
+		}
+	}
+	t.Fatalf("no stop %+v in %+v", want, h.m.metaItems())
+}
+
+func TestMetaOffByDefault(t *testing.T) {
+	h := metaHarness(t, okTools(), options{})
+	h.wantScreen("Write metadata")
+	h.wantNoScreen("Album artist")
+	h.wantNoScreen("Chapters")
+	if h.m.p.cur.Meta != nil {
+		t.Errorf("the request carries %+v", h.m.p.cur.Meta)
+	}
+}
+
+func TestMetaToggleOnPrefills(t *testing.T) {
+	var saved []prefs
+	h := metaHarness(t, okTools(), options{Save: func(p prefs) { saved = append(saved, p) }})
+	metaOn(h)
+	for _, want := range []string{"[x] Write metadata", "Title", "Artist", "Album", "Genre", "Year", "Track", "Comment",
+		"Embed the thumbnail as cover art", "Chapters", "Intro", "Verse", "0:05"} {
+		h.wantScreen(want)
+	}
+	if h.m.tagIn[media.TagTitle].Value() != "Song" || h.m.tagIn[media.TagArtist].Value() != "The Band" ||
+		h.m.tagIn[media.TagYear].Value() != "2019" || h.m.tagIn[media.TagGenre].Value() != "Rock" {
+		t.Errorf("fields: %q %q %q", h.m.tagIn[media.TagTitle].Value(), h.m.tagIn[media.TagArtist].Value(), h.m.tagIn[media.TagYear].Value())
+	}
+	m := h.m.p.cur.Meta
+	if m == nil || m.Title != "Song" || !m.Cover || len(m.Chapters) != 2 || m.Chapters[1].Start != 5*time.Second {
+		t.Errorf("request meta %+v", m)
+	}
+	if len(saved) == 0 || !saved[len(saved)-1].Meta {
+		t.Errorf("saved %+v", saved)
+	}
+	// Space again switches it off, and the request carries none.
+	h.press("space")
+	if h.m.p.cur.Meta != nil {
+		t.Error("meta stays in the request when off")
+	}
+}
+
+func TestMetaRememberedAcrossRuns(t *testing.T) {
+	h := metaHarness(t, okTools(), options{Prefs: prefs{Set: true, Meta: true}})
+	if !h.m.p.metaOn || h.m.p.cur.Meta == nil {
+		t.Error("the saved setting was not restored")
+	}
+	h.m.setFocus(secMeta)
+	h.wantScreen("[x] Write metadata")
+}
+
+func TestMetaWAVHidesAlbumArtistAndShowsTheNote(t *testing.T) {
+	h := metaHarness(t, okTools(), options{})
+	metaOn(h)
+	h.wantScreen("Album artist")
+	h.m.setFocus(secMode)
+	h.press("right", "right", "right") // Audio only
+	h.m.setFocus(secContainer)
+	for i := 0; i < 6 && h.m.p.f.acont != media.WAV; i++ {
+		h.press("right")
+	}
+	if h.m.p.f.acont != media.WAV {
+		t.Fatalf("container %v", h.m.p.f.acont)
+	}
+	h.m.setFocus(secMeta)
+	h.wantNoScreen("Album artist")
+	h.wantScreen("WAV keeps no album artist, chapters or cover.")
+	h.wantNoScreen("Embed the thumbnail")
+	h.wantNoScreen("No chapters.")
+	h.wantScreen("Genre")
+}
+
+func TestMetaChapterAddEditRemove(t *testing.T) {
+	h := metaHarness(t, okTools(), options{})
+	metaOn(h)
+	stopOn(t, h, metaItem{kind: mkChapters})
+	h.press("a") // after the last (0:05): half a minute on
+	if n := len(h.m.p.chRows); n != 3 || h.m.p.chRows[2].start != "0:35" {
+		t.Fatalf("rows %d, %+v", n, h.m.p.chRows)
+	}
+	if it := h.m.metaCur(); it.kind != mkChapter || it.row != 2 {
+		t.Fatalf("the new row does not have the keys: %+v", it)
+	}
+	// Edit: Enter, replace the start, Tab to the title, type one.
+	h.press("enter")
+	if h.m.metaEdit != 1 {
+		t.Fatal("not editing")
+	}
+	h.m.chIn[2][0].SetValue("")
+	h.typeText("1:10")
+	h.press("tab")
+	h.typeText("Bridge a x r") // letters that are keys on a row are text here
+	h.m.formChanged(secMeta)
+	h.press("esc")
+	if h.m.metaEdit != 0 {
+		t.Error("Esc did not leave the field")
+	}
+	r := h.m.p.chRows[2]
+	if r.start != "1:10" || r.title != "Bridge a x r" {
+		t.Fatalf("row %+v", r)
+	}
+	cs := h.m.p.cur.Meta.Chapters
+	if len(cs) != 3 || cs[2].Start != 70*time.Second || cs[2].Title != "Bridge a x r" {
+		t.Errorf("request chapters %+v", cs)
+	}
+	h.wantScreen("Bridge a x r")
+	// Remove the first row.
+	stopOn(t, h, metaItem{kind: mkChapter, row: 0})
+	h.press("x")
+	if len(h.m.p.chRows) != 2 || h.m.p.chRows[0].title != "Verse" {
+		t.Errorf("rows after remove %+v", h.m.p.chRows)
+	}
+	// Remove all, then the list says so, and r brings back the video's.
+	for len(h.m.p.chRows) > 0 {
+		stopOn(t, h, metaItem{kind: mkChapter, row: 0})
+		h.press("x")
+	}
+	h.wantScreen("No chapters.")
+	stopOn(t, h, metaItem{kind: mkChapters})
+	h.press("r")
+	if len(h.m.p.chRows) != 2 || h.m.p.chRows[0].title != "Intro" {
+		t.Errorf("reset: %+v", h.m.p.chRows)
+	}
+}
+
+func TestMetaKeysTypeIntoFields(t *testing.T) {
+	h := metaHarness(t, okTools(), options{})
+	metaOn(h)
+	stopOn(t, h, metaItem{kind: mkTag, field: media.TagComment})
+	h.m.tagIn[media.TagComment].SetValue("")
+	h.typeText("a x r q ? i")
+	if h.quit || h.m.help || h.m.set.open {
+		t.Fatal("a typed letter acted as a command")
+	}
+	if got := h.m.p.tags.Comment; got != "a x r q ? i" {
+		t.Errorf("comment %q", got)
+	}
+	if len(h.m.p.chRows) != 2 {
+		t.Error("a typed letter changed the chapters")
+	}
+}
+
+func TestMetaBadYearBlocksDownload(t *testing.T) {
+	h := metaHarness(t, okTools(), options{})
+	metaOn(h)
+	stopOn(t, h, metaItem{kind: mkTag, field: media.TagYear})
+	h.m.tagIn[media.TagYear].SetValue("")
+	h.typeText("20x4")
+	if h.m.p.planErr != "The year must be like 2024 or 2024-05-17." {
+		t.Fatalf("plan error %q", h.m.p.planErr)
+	}
+	h.press("enter")
+	if len(h.be.submits) != 0 {
+		t.Error("a bad year was submitted")
+	}
+	h.wantScreen("The year must be like 2024")
+	// Fixed, it goes.
+	h.m.tagIn[media.TagYear].SetValue("2020")
+	h.m.formChanged(secMeta)
+	h.press("enter")
+	if len(h.be.submits) != 1 {
+		t.Fatalf("submits %d, plan error %q", len(h.be.submits), h.m.p.planErr)
+	}
+}
+
+func TestMetaBadChapterStartBlocksDownload(t *testing.T) {
+	h := metaHarness(t, okTools(), options{})
+	metaOn(h)
+	stopOn(t, h, metaItem{kind: mkChapter, row: 1})
+	h.press("enter")
+	h.m.chIn[1][0].SetValue("soon")
+	h.m.formChanged(secMeta)
+	h.press("esc")
+	if !strings.HasPrefix(h.m.p.planErr, "Chapter 2: ") {
+		t.Fatalf("plan error %q", h.m.p.planErr)
+	}
+	h.press("enter")
+	if len(h.be.submits) != 0 {
+		t.Error("a bad chapter was submitted")
+	}
+}
+
+func TestMetaSubmittedRequestCarriesEdits(t *testing.T) {
+	h := metaHarness(t, okTools(), options{})
+	metaOn(h)
+	stopOn(t, h, metaItem{kind: mkTag, field: media.TagAlbum})
+	h.m.tagIn[media.TagAlbum].SetValue("")
+	h.typeText("Live")
+	stopOn(t, h, metaItem{kind: mkCover})
+	h.press("space") // cover off
+	h.m.setFocus(secDownload)
+	h.press("enter")
+	if len(h.be.submits) != 1 {
+		t.Fatalf("submits %d: %q", len(h.be.submits), h.m.p.planErr)
+	}
+	m := h.be.submits[0].Meta
+	if m == nil || m.Album != "Live" || m.Cover || m.Title != "Song" || len(m.Chapters) != 2 {
+		t.Errorf("submitted meta %+v", m)
+	}
+}
+
+func TestMetaEditsStayUntilTheNextLoad(t *testing.T) {
+	h := metaHarness(t, okTools(), options{})
+	metaOn(h)
+	stopOn(t, h, metaItem{kind: mkTag, field: media.TagGenre})
+	h.m.tagIn[media.TagGenre].SetValue("")
+	h.typeText("Jazz")
+	h.m.setFocus(secMode)
+	h.press("right") // another mode: the edit stays
+	if h.m.p.tags.Genre != "Jazz" || h.m.tagIn[media.TagGenre].Value() != "Jazz" {
+		t.Errorf("genre %q", h.m.p.tags.Genre)
+	}
+	h.m.url.SetValue("https://youtu.be/other")
+	h.run(h.m.fetch())
+	if h.m.tagIn[media.TagGenre].Value() != "Rock" {
+		t.Errorf("a new load keeps the old edit: %q", h.m.tagIn[media.TagGenre].Value())
+	}
+	if !h.m.p.metaOn {
+		t.Error("the switch is forgotten on a new load")
+	}
+}
+
+func TestMetaDimWithoutFFmpeg(t *testing.T) {
+	tools := okTools()
+	tools.FFmpeg = false
+	h := metaHarness(t, tools, options{Prefs: prefs{Set: true, Meta: true}})
+	h.m.setFocus(secMeta)
+	h.wantScreen("Write metadata")
+	h.wantScreen("Writing tags needs ffmpeg. Press i to see how to install ffmpeg.")
+	h.wantNoScreen("Album artist")
+	if h.m.p.cur.Meta != nil {
+		t.Error("the request carries meta without ffmpeg")
+	}
+	h.press("space")
+	if h.m.p.metaOn == false && !h.m.p.ffmpeg && h.m.flash == "" {
+		t.Error("no reason given")
+	}
+	if !strings.Contains(h.m.flash, "Writing tags needs ffmpeg.") {
+		t.Errorf("flash %q", h.m.flash)
+	}
+	if h.m.p.cur.Meta != nil {
+		t.Error("the switch took effect without ffmpeg")
+	}
+	if !strings.Contains(h.m.render(), "\x1b[") {
+		t.Error("not styled")
+	}
+}
+
+func TestMetaReachableAndReflows(t *testing.T) {
+	h := metaHarness(t, okTools(), options{})
+	metaOn(h)
+	h.m.setFocus(secMeta)
+	h.m.metaStop(0)
+	seen := map[metaKind]int{}
+	for i := 0; i < 20 && h.m.focus == secMeta; i++ {
+		seen[h.m.metaCur().kind]++
+		for _, size := range [][2]int{{80, 24}, {44, 12}, {120, 40}} {
+			h.m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+			for j, l := range strings.Split(h.m.render(), "\n") {
+				if w := ansi.StringWidth(l); w > size[0] {
+					t.Fatalf("%dx%d line %d is %d wide: %q", size[0], size[1], j, w, ansi.Strip(l))
+				}
+			}
+		}
+		h.press("tab")
+	}
+	if seen[mkToggle] != 1 || seen[mkTag] != 8 || seen[mkCover] != 1 || seen[mkChapters] != 1 || seen[mkChapter] != 2 {
+		t.Errorf("Tab stops %v", seen)
+	}
+	if h.m.focus != secName {
+		t.Errorf("Tab did not leave the section: %v", h.m.focus)
+	}
+	h.press("shift+tab")
+	if h.m.focus != secMeta || h.m.metaCur().kind != mkChapter {
+		t.Errorf("Shift+Tab back: %v %+v", h.m.focus, h.m.metaCur())
+	}
+}
+
+func TestMetaMouse(t *testing.T) {
+	h := metaHarness(t, okTools(), options{})
+	click := func(text string) {
+		t.Helper()
+		h.m.render()
+		for y, l := range strings.Split(ansi.Strip(h.m.render()), "\n") {
+			if x := strings.Index(l, text); x >= 0 {
+				h.deliver(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+				return
+			}
+		}
+		t.Fatalf("no %q on screen:\n%s", text, h.screen())
+	}
+	click("Write metadata")
+	if !h.m.p.metaOn || h.m.focus != secMeta {
+		t.Fatalf("the click did not switch it on: %v %v", h.m.p.metaOn, h.m.focus)
+	}
+	click("Genre")
+	if it := h.m.metaCur(); it.kind != mkTag || it.field != media.TagGenre {
+		t.Errorf("stop %+v", it)
+	}
+	click("Verse")
+	if it := h.m.metaCur(); it.kind != mkChapter || it.row != 1 || h.m.metaEdit != 2 {
+		t.Errorf("stop %+v edit %d", it, h.m.metaEdit)
+	}
 }

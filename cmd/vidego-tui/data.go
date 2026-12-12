@@ -71,6 +71,7 @@ type prefs struct {
 	AContainer string `json:"audioContainer"`
 	VCodec     string `json:"videoCodec"`
 	ACodec     string `json:"audioCodec"`
+	Meta       bool   `json:"meta,omitempty"` // write tags, chapters and cover art
 }
 
 func prefsPath(data string) string {

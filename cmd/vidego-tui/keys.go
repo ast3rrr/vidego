@@ -116,6 +116,9 @@ func (m *model) rows(s section) []chipRow {
 
 // syncCursor puts the cursor on the chosen chip of the row in use.
 func (m *model) syncCursor() {
+	if m.focus == secMeta {
+		return // its stops are kept by the section
+	}
 	rows := m.rows(m.focus)
 	if len(rows) == 0 {
 		m.sub, m.cursor = 0, 0
@@ -181,15 +184,29 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 	}
 	switch k {
 	case "esc":
+		if m.focus == secMeta && m.metaEdit > 0 {
+			break // leaves the chapter's text
+		}
 		if m.probing {
 			m.cancelProbe()
 		}
 		m.flash = ""
 		return nil
 	case "tab":
+		if m.focus == secMeta {
+			break // the section steps through its own stops
+		}
 		return m.moveFocus(1)
 	case "shift+tab":
+		if m.focus == secMeta {
+			break
+		}
 		return m.moveFocus(-1)
+	}
+	if m.focus == secMeta {
+		if cmd, ok := m.metaKey(msg, k); ok {
+			return cmd
+		}
 	}
 	if m.isText(m.focus) {
 		return m.textKey(msg, k)
@@ -212,6 +229,8 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 		return m.download()
 	}
 	switch m.focus {
+	case secMeta:
+		return nil
 	case secDownload:
 		if k == "space" {
 			return m.download()
@@ -243,7 +262,7 @@ func (m *model) textKey(msg tea.KeyPressMsg, k string) tea.Cmd {
 	case "down":
 		return m.moveFocus(1)
 	}
-	in := m.input(m.focus)
+	in := m.active()
 	var cmd tea.Cmd
 	*in, cmd = in.Update(msg)
 	m.formChanged(m.focus)
@@ -344,8 +363,12 @@ Tab / Shift+Tab    next / previous section
 ← →  (h l)         choose in a row of options
 ↑ ↓  (k j)         next row, or the section above / below
 Enter              fetch the link; anywhere else, download
+                   (in a chapter row: edit it)
 Esc                cancel a fetch
 x                  cancel a download, or remove a finished one
+Space              in Metadata: switch writing on or off, or the cover
+a  x  r            on a chapter row: add one, remove it, reset to the video's
+Esc                leave a chapter's text (Tab goes from start to title)
 i                  how to install ffmpeg
 ?                  this help
 q  or  Ctrl+C      quit (it asks first while downloads run)
