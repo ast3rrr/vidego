@@ -6,6 +6,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"net/http"
 	"sync"
 	"sync/atomic"
 
@@ -50,6 +51,9 @@ type Options struct {
 	FFmpeg  string // path of the ffmpeg binary; "" when there is none (see SetFFmpeg)
 	MaxJobs int    // jobs running at once; queued ones wait. 0 means 2.
 	TempDir string // parent of each job's work folder; "" means os.TempDir()
+	// HTTP fetches cover pictures; nil means a client that gives up after
+	// 15 seconds.
+	HTTP *http.Client
 }
 
 // Engine runs jobs.
@@ -80,6 +84,9 @@ type Engine struct {
 func New(o Options) *Engine {
 	if o.MaxJobs <= 0 {
 		o.MaxJobs = 2
+	}
+	if o.HTTP == nil {
+		o.HTTP = &http.Client{Timeout: coverTimeout}
 	}
 	e := &Engine{opts: o, sem: make(chan struct{}, o.MaxJobs), run: runFFmpeg,
 		probe: probeEncoders, ffmpeg: o.FFmpeg}
@@ -114,6 +121,7 @@ type Job struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	last   Status // last status delivered; touched by the job goroutine only
+	cover  string // the downloaded cover picture; "" when none (yet)
 }
 
 // Submit plans req and starts it (or queues it). update gets the job's

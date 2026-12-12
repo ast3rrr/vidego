@@ -86,13 +86,33 @@ func NewPlan(r Request) (Plan, error) {
 	if r.Mode.WantsAudio() && (len(p.Fetch) == 0 || p.Fetch[0] != a.ID) {
 		p.Fetch = append(p.Fetch, a.ID)
 	}
+	if r.Meta != nil {
+		var union Support
+		for _, o := range p.Outputs {
+			s := o.Container.MetaSupport()
+			union.fields |= s.fields
+			union.Chapters = union.Chapters || s.Chapters
+		}
+		m, err := r.Meta.normalize(r.Info.Duration, union)
+		if err != nil {
+			return Plan{}, err
+		}
+		for i := range p.Outputs {
+			f := m.For(p.Outputs[i].Container)
+			p.Outputs[i].Meta = &f
+		}
+	}
 	return p, nil
 }
 
 // Direct reports whether the output is one downloaded stream saved as it
 // is, which needs no ffmpeg: every track is copied from the same format,
-// the format holds nothing else, and the container is the one it comes in.
-func (o Output) Direct(in *Info) bool {
+// the format holds nothing else, the container is the one it comes in, and
+// there are no tags to write.
+func (o Output) Direct(in *Info) bool { return o.Meta == nil && o.asServed(in) }
+
+// asServed is Direct without regard to what is to be written into the file.
+func (o Output) asServed(in *Info) bool {
 	var id string
 	for _, t := range []*Track{o.Video, o.Audio} {
 		if t == nil {
@@ -133,6 +153,9 @@ func (p Plan) NeedsFFmpeg(in *Info) (bool, string) {
 		f, _ := in.Format(t.Format)
 		if v != nil && a == nil && f.HasAudio() {
 			return true, "Removing the sound from this format needs ffmpeg."
+		}
+		if o.asServed(in) {
+			return true, "Writing tags needs ffmpeg."
 		}
 		return true, "Saving as " + o.Container.Label() + " needs ffmpeg. This stream comes as " +
 			strings.ToUpper(f.Ext) + "."

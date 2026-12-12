@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -60,6 +61,64 @@ func TestParseInfo(t *testing.T) {
 	}
 	if len(in.Raw) == 0 {
 		t.Error("Raw empty")
+	}
+}
+
+func TestParseInfoZooChapters(t *testing.T) {
+	in := loadZoo(t)
+	want := []media.Chapter{{Start: 0, Title: "Intro"}, {Start: 5 * time.Second, Title: "The cool thing"}, {Start: 17 * time.Second, Title: "End"}}
+	if !reflect.DeepEqual(in.Chapters, want) {
+		t.Errorf("chapters %+v", in.Chapters)
+	}
+	if in.UploadDate != "20050424" || in.ReleaseYear != 0 || in.Artist != "" || in.Track != "" {
+		t.Errorf("tags: %q %d %q %q", in.UploadDate, in.ReleaseYear, in.Artist, in.Track)
+	}
+	// Of the JPEGs yt-dlp lists, the one it ranks best.
+	if in.Cover != "https://i.ytimg.com/vi/jNQXAC9IVRw/maxresdefault.jpg" {
+		t.Errorf("cover %q", in.Cover)
+	}
+	d := media.DefaultMeta(in)
+	if d.Title != "Me at the zoo" || d.Artist != "jawed" || d.Year != "2005" || d.Comment != zooURL || !d.Cover || len(d.Chapters) != 3 {
+		t.Errorf("defaults %+v", d)
+	}
+}
+
+func TestParseInfoMusicTags(t *testing.T) {
+	raw, err := os.ReadFile("testdata/music-track.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, err := parseInfo(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.Artist != "Band" || in.Album != "The Record" || in.Track != "Song" || in.Genre != "Rock" || in.ReleaseYear != 2019 || in.UploadDate != "20200105" {
+		t.Errorf("%+v", in)
+	}
+	want := []media.Chapter{{Start: 0, Title: "Verse"}, {Start: 100500 * time.Millisecond, Title: "Chorus"}}
+	if !reflect.DeepEqual(in.Chapters, want) {
+		t.Errorf("chapters %+v", in.Chapters)
+	}
+	if in.Cover != "https://i.ytimg.com/vi/abcdefghijk/maxresdefault.jpg" {
+		t.Errorf("cover %q", in.Cover)
+	}
+	if !strings.HasSuffix(strings.SplitN(in.Thumbnail, "?", 2)[0], "hqdefault.jpg") {
+		t.Errorf("thumbnail %q", in.Thumbnail)
+	}
+	d := media.DefaultMeta(in)
+	if d.Title != "Song" || d.Artist != "Band" || d.Album != "The Record" || d.Genre != "Rock" || d.Year != "2019" ||
+		d.Comment != "https://music.youtube.com/watch?v=abcdefghijk" {
+		t.Errorf("defaults %+v", d)
+	}
+}
+
+func TestParseInfoCoverFallsBackToThumbnail(t *testing.T) {
+	in, err := parseInfo([]byte(`{"id":"abcdefghijk","upload_date":"bad","thumbnails":[{"url":"https://x/a.webp","preference":0}],"formats":[]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.Cover != "https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg" || in.UploadDate != "" || len(in.Chapters) != 0 {
+		t.Errorf("%+v", in)
 	}
 }
 

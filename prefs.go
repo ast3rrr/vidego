@@ -16,6 +16,7 @@ type prefs struct {
 	VCodec     string `json:"videoCodec"`
 	ACodec     string `json:"audioCodec"`
 	Theme      string `json:"theme,omitempty"` // "light", "dark", or "" to follow the system
+	Meta       bool   `json:"meta,omitempty"`  // write tags, chapters and cover art into the files
 }
 
 func loadPrefs(path string) (p prefs) {

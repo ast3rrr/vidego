@@ -312,6 +312,20 @@ type app struct {
 	needFF   bool   // the request needs ffmpeg and there is none
 	ffWhy    string // why, with how to install it
 
+	// Metadata: the Write metadata switch (remembered), what the inputs edit,
+	// and what the chosen containers can hold, computed by revalidate.
+	tagsOn      bool
+	tagsDummy   bool // what the switch shows while ffmpeg is missing
+	tagsTip     string
+	tags        media.Meta // the text fields and Cover; chapters are in chRows
+	chRows      []*chRow
+	tagReq      *media.Meta // what the request carries; nil when off
+	tagErr      string      // what is wrong with the chapters' starts
+	tagFields   []media.Field
+	tagCover    bool   // some output keeps a cover
+	tagChapters bool   // some output keeps chapters
+	tagNote     string // what the containers drop
+
 	jobs    []*job // newest first
 	jobList ui.ListState
 }
@@ -360,10 +374,12 @@ func newApp(be backend, o appOptions) *app {
 	if ui.Cmd != ui.Ctrl {
 		a.fetchMod, a.fetchKey = ui.Cmd, "⌘"
 	}
+	a.tagsOn = o.Prefs.Meta
 	a.ffAlso, a.stageIdle = true, true
 	a.ffInstall = "Click “ffmpeg not found” at the top right to install it."
 	a.ffNotFound = "ffmpeg wasn't found. Without it the app can only save streams as the source serves them: " +
 		"no combining video and audio, no converting, no MP3. Click to install it."
+	a.tagsTip = "Writing tags needs ffmpeg. " + a.ffInstall
 	a.checkTools()
 	return a
 }
@@ -588,6 +604,7 @@ func (a *app) load(p source.Provider, info *media.Info) {
 	a.meta = meta
 
 	a.buildChoices()
+	a.loadTags()
 	d := media.Defaults(info)
 	a.name = d.Name
 	a.f = form{mode: d.Mode, video: d.Video, audio: d.Audio,
@@ -698,6 +715,7 @@ func (a *app) request(f form, name, dir string) media.Request {
 	if m == media.Separate || m == media.AudioOnly {
 		r.AudioContainer = f.acont
 	}
+	r.Meta = a.tagReq
 	return r
 }
 
@@ -858,6 +876,8 @@ func (a *app) settleAny(f form) (form, bool) {
 // runs when an input changes.
 func (a *app) revalidate(save bool) {
 	f := &a.f
+	a.refreshTags()
+	a.buildTags()
 	r := a.request(*f, a.name, a.dir)
 	a.cur = r
 	a.reencode = (f.mode.WantsVideo() && r.VideoCodec != media.Copy) || (f.mode.WantsAudio() && r.AudioCodec != media.Copy)
@@ -884,11 +904,14 @@ func (a *app) revalidate(save bool) {
 			}
 		}
 	}
+	if a.planErr == "" && a.tagErr != "" {
+		a.planErr = a.tagErr
+	}
 	a.refreshOptions()
 	if save {
 		p := prefs{Set: true, Dir: a.dir, Mode: int(f.mode),
 			VContainer: string(f.vcont), AContainer: string(f.acont),
-			VCodec: string(f.vcodec), ACodec: string(f.acodec), Theme: a.prefs.Theme}
+			VCodec: string(f.vcodec), ACodec: string(f.acodec), Theme: a.prefs.Theme, Meta: a.tagsOn}
 		if p != a.prefs {
 			a.prefs = p
 			if a.savePrefs != nil {

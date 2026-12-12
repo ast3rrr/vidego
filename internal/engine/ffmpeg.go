@@ -120,8 +120,14 @@ func parseEncoders(s string) map[string]bool {
 	return set
 }
 
+// extras are the files besides the streams that go into an output.
+type extras struct {
+	metaFile string // ffmpeg metadata file of o.Meta; "" when o has none
+	cover    string // JPEG of the cover art; "" when none could be had
+}
+
 // buildArgs makes the ffmpeg command line that writes o to out.
-func buildArgs(o media.Output, files map[string]string, info *media.Info, encs map[string]bool, out string) ([]string, error) {
+func buildArgs(o media.Output, files map[string]string, info *media.Info, encs map[string]bool, out string, x extras) ([]string, error) {
 	args := []string{"-hide_banner", "-nostdin", "-loglevel", "error", "-y"}
 	idx := map[string]int{}
 	input := func(id string) int {
@@ -139,11 +145,35 @@ func buildArgs(o media.Output, files map[string]string, info *media.Info, encs m
 	if o.Audio != nil {
 		ai = input(o.Audio.Format)
 	}
+	// The metadata file, then the cover, are inputs of their own. The
+	// metadata file stands in for the sources' tags and chapters.
+	n := len(idx)
+	mi, ci := -1, -1
+	if x.metaFile != "" && o.Meta != nil {
+		mi = n
+		n++
+		args = append(args, "-f", "ffmetadata", "-i", x.metaFile)
+	}
+	attach := o.Meta != nil && o.Meta.Cover && x.cover != ""
+	if attach && o.Container != media.MKV {
+		ci = n
+		args = append(args, "-i", x.cover)
+	}
 	if o.Video != nil {
 		args = append(args, "-map", strconv.Itoa(vi)+":v:0")
 	}
 	if o.Audio != nil {
 		args = append(args, "-map", strconv.Itoa(ai)+":a:0")
+	}
+	if ci >= 0 {
+		args = append(args, "-map", strconv.Itoa(ci)+":v:0")
+	}
+	if mi >= 0 {
+		chapters := "-1" // a source's chapters don't leak into a file whose chapters were edited
+		if len(o.Meta.Chapters) > 0 {
+			chapters = strconv.Itoa(mi)
+		}
+		args = append(args, "-map_metadata", strconv.Itoa(mi), "-map_chapters", chapters)
 	}
 	if o.Video != nil {
 		src, _ := info.Format(o.Video.Format)
@@ -165,7 +195,21 @@ func buildArgs(o media.Output, files map[string]string, info *media.Info, encs m
 		args = append(args, "-movflags", "+faststart")
 	}
 	if o.Video != nil && o.Video.Result() == media.H265 && (o.Container == media.MP4 || o.Container == media.MOV) {
-		args = append(args, "-tag:v", "hvc1")
+		args = append(args, "-tag:v:0", "hvc1") // not the cover's
+	}
+	if o.Meta != nil && o.Container == media.MP3File {
+		args = append(args, "-id3v2_version", "3") // the version players read best
+	}
+	if ci >= 0 {
+		// The picture is a JPEG as it is: copy it, after the options above
+		// that set an encoder for every video stream.
+		cs := "v:0"
+		if o.Video != nil {
+			cs = "v:1"
+		}
+		args = append(args, "-c:"+cs, "copy", "-disposition:"+cs, "attached_pic")
+	} else if attach { // Matroska takes it as an attachment
+		args = append(args, "-attach", x.cover, "-metadata:s:t:0", "mimetype=image/jpeg", "-metadata:s:t:0", "filename=cover.jpg")
 	}
 	return append(args, "-progress", "pipe:1", "-nostats", out), nil
 }

@@ -268,7 +268,18 @@ type Info struct {
 	Uploader  string
 	Duration  time.Duration
 	Thumbnail string // URL of a JPEG/PNG/WebP picture, about 480 px wide
-	Formats   []Format
+	Cover     string // URL of the largest JPEG picture, for cover art; "" when none
+
+	// What the source knows for tags; each is "" or 0 when it does not.
+	Artist      string
+	Album       string
+	Track       string // the song's name, which tags call the title
+	Genre       string
+	ReleaseYear int
+	UploadDate  string    // YYYYMMDD
+	Chapters    []Chapter // in order, by start
+
+	Formats []Format
 	// Raw is provider data reused when fetching, so a download does not
 	// ask the source again. Only the provider that made it reads it.
 	Raw []byte
@@ -337,6 +348,10 @@ type Request struct {
 
 	Dir  string // folder the files go to
 	Name string // file name without extension
+
+	// Meta is what to write into the files besides the streams. Nil writes
+	// nothing, and keeps a file that is a stream as served as it is.
+	Meta *Meta
 }
 
 // Plan is how a Request becomes files: which formats to download (all at
@@ -352,6 +367,10 @@ type Output struct {
 	Container Container
 	Video     *Track // nil when the file has no video
 	Audio     *Track // nil when the file has no audio
+	// Meta is what to write into the file: the request's, cut to what
+	// Container keeps, with the text trimmed and chapters named. Nil when
+	// nothing is to be written.
+	Meta *Meta
 }
 
 // Track is one stream of an output file.

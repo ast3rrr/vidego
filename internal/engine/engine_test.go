@@ -24,6 +24,7 @@ const ffmpegBin = "/opt/homebrew/bin/ffmpeg"
 var fixtures struct {
 	dir                  string
 	vid, aac, opus, prog string
+	vp9, cover           string // for the metadata tests; vp9 is "" when ffmpeg cannot encode it
 	ffmpeg, ffprobe      string
 }
 
@@ -55,6 +56,13 @@ func TestMain(m *testing.M) {
 			fixtures.vid = gen("v.mp4", append(v, "-c:v", "libx264", "-pix_fmt", "yuv420p")...)
 			fixtures.aac = gen("a.m4a", append(a, "-c:a", "aac")...)
 			fixtures.opus = gen("o.webm", append(a, "-c:a", "libopus")...)
+			fixtures.cover = gen("cover.jpg", append(v, "-frames:v", "1")...)
+			// Not every ffmpeg build has a VP9 encoder; its tests skip without.
+			vp9 := filepath.Join(dir, "v.webm")
+			if exec.Command(fixtures.ffmpeg, append(append([]string{"-hide_banner", "-loglevel", "error", "-y"}, v...),
+				"-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "45", vp9)...).Run() == nil {
+				fixtures.vp9 = vp9
+			}
 			fixtures.prog = gen("p.mp4", append(append(v, a...), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac")...)
 		}
 		return m.Run()
@@ -688,12 +696,12 @@ func TestBuildArgs(t *testing.T) {
 	o := media.Output{Container: media.MP4,
 		Video: &media.Track{Format: "p", From: media.H264, Codec: media.H265},
 		Audio: &media.Track{Format: "p", From: media.AAC, Codec: media.Copy}}
-	args, err := buildArgs(o, map[string]string{"p": "in.mp4"}, inf, map[string]bool{"hevc_videotoolbox": true}, "out.mp4")
+	args, err := buildArgs(o, map[string]string{"p": "in.mp4"}, inf, map[string]bool{"hevc_videotoolbox": true}, "out.mp4", extras{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := strings.Join(args, " ")
-	for _, w := range []string{"-i in.mp4 -map 0:v:0 -map 0:a:0", "-c:v hevc_videotoolbox -b:v 1000k", "-c:a copy", "-movflags +faststart", "-tag:v hvc1", "-progress pipe:1 -nostats out.mp4"} {
+	for _, w := range []string{"-i in.mp4 -map 0:v:0 -map 0:a:0", "-c:v hevc_videotoolbox -b:v 1000k", "-c:a copy", "-movflags +faststart", "-tag:v:0 hvc1", "-progress pipe:1 -nostats out.mp4"} {
 		if !strings.Contains(s, w) {
 			t.Errorf("missing %q in %s", w, s)
 		}
