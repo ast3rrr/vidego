@@ -62,7 +62,7 @@ func TestTagsOffByDefaultAndToggleShowsPrefilledFields(t *testing.T) {
 		}
 	}
 	for name, want := range map[string]string{"Title tag": "Me at the zoo", "Artist tag": "jawed", "Year tag": "2005",
-		"Comment tag": "https://youtu.be/abc", "Album tag": "", "Chapter 2 start": "5", "Chapter 2 title": "The cool thing"} {
+		"Comment tag": "https://youtu.be/abc", "Album tag": "", "Chapter 2 start": "0:05", "Chapter 2 title": "The cool thing"} {
 		if got := value(tt, name); got != want {
 			t.Errorf("%s = %q, want %q", name, got, want)
 		}
@@ -166,7 +166,7 @@ func TestTagsChaptersAddRemoveReset(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if len(a.chRows) != 4 || a.chRows[3].start != "19" && a.chRows[3].start != "18" {
+	if len(a.chRows) != 4 || a.chRows[3].start != "0:19" && a.chRows[3].start != "0:18" {
 		t.Fatalf("rows after add: %d, last %+v", len(a.chRows), a.chRows[len(a.chRows)-1])
 	}
 	if len(a.cur.Meta.Chapters) != 4 {
@@ -350,5 +350,25 @@ func TestTagsNarrowLayoutOneFieldPerRow(t *testing.T) {
 	ar, _ = tt.Access("Artist tag")
 	if ti.Bounds.Y != ar.Bounds.Y || ti.Bounds.X >= ar.Bounds.X {
 		t.Errorf("wide: title %+v, artist %+v: want two per row", ti.Bounds, ar.Bounds)
+	}
+}
+
+// The words beside the switch toggle it, as a label does.
+func TestTagsWordsToggle(t *testing.T) {
+	a, tt := newTest(t, &fakeBackend{info: tagInfo()})
+	fetch(t, a, tt)
+	scrollDown(tt)
+	word, ok := tt.AccessByRole(ui.RoleButton, "Write metadata")
+	if !ok {
+		t.Fatal("no button for the switch's words")
+	}
+	b := word.Bounds
+	tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+	tt.Advance(time.Second)
+	if !a.tagsOn {
+		t.Fatal("clicking the words did not turn metadata on")
+	}
+	if !tt.HasText("Title") {
+		t.Error("the fields did not appear")
 	}
 }

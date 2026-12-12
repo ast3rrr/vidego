@@ -12,15 +12,15 @@ func TestClock(t *testing.T) {
 		want time.Duration
 		out  string
 	}{
-		{"45", 45 * time.Second, "45"},
-		{"0", 0, "0"},
+		{"45", 45 * time.Second, "0:45"},
+		{"0", 0, "0:00"},
 		{"2:03", 123 * time.Second, "2:03"},
 		{"1:02:03", 3723 * time.Second, "1:02:03"},
 		{"1:02.5", 62500 * time.Millisecond, "1:02.5"},
-		{" 0:05 ", 5 * time.Second, "5"},
+		{" 0:05 ", 5 * time.Second, "0:05"},
 		{"90", 90 * time.Second, "1:30"},
 		{"90:00", 90 * time.Minute, "1:30:00"},
-		{"0.5", 500 * time.Millisecond, "0.5"},
+		{"0.5", 500 * time.Millisecond, "0:00.5"},
 		{"1:00:00.25", time.Hour + 250*time.Millisecond, "1:00:00.25"},
 	}
 	for _, tc := range good {

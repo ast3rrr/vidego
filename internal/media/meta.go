@@ -291,9 +291,9 @@ func (m Meta) normalize(duration time.Duration, union Support) (Meta, error) {
 		case c.Start < 0:
 			return m, fmt.Errorf("Chapter %d can't start before the video does.", i+1)
 		case i > 0 && c.Start <= m.Chapters[i-1].Start:
-			return m, fmt.Errorf("Chapter %d must start after chapter %d (%s).", i+1, i, clockText(m.Chapters[i-1].Start))
+			return m, fmt.Errorf("Chapter %d must start after chapter %d (%s).", i+1, i, FormatClock(m.Chapters[i-1].Start))
 		case duration > 0 && c.Start >= duration:
-			return m, fmt.Errorf("Chapter %d starts at %s, but the video ends at %s.", i+1, clockText(c.Start), clockText(duration))
+			return m, fmt.Errorf("Chapter %d starts at %s, but the video ends at %s.", i+1, FormatClock(c.Start), FormatClock(duration))
 		}
 	}
 	return m, nil
@@ -357,16 +357,7 @@ func ParseClock(s string) (time.Duration, error) {
 	return time.Duration(math.Round(total*1000)) * time.Millisecond, nil
 }
 
-// clockText is a time in a sentence: FormatClock, with "0:" before
-// seconds alone, as "0:19".
-func clockText(d time.Duration) string {
-	if d >= 0 && d < time.Minute {
-		return "0:" + FormatClock(d + time.Minute)[2:] // "1:19" without its minute
-	}
-	return FormatClock(d)
-}
-
-// FormatClock writes a time in the shortest form ParseClock reads: "45",
+// FormatClock writes a time as a clock that ParseClock reads: "0:05",
 // "2:03", "1:02:03", "1:02.5".
 func FormatClock(d time.Duration) string {
 	ms := max(d.Milliseconds(), 0)
@@ -375,17 +366,8 @@ func FormatClock(d time.Duration) string {
 	if frac != 0 {
 		sec += strings.TrimRight(fmt.Sprintf(".%03d", frac), "0")
 	}
-	switch {
-	case h > 0:
+	if h > 0 {
 		return fmt.Sprintf("%d:%02d:%s", h, m, sec)
-	case m > 0:
-		return fmt.Sprintf("%d:%s", m, sec)
 	}
-	if sec[0] == '0' { // "05" is "5", and "00.5" is "0.5"
-		sec = sec[1:]
-		if sec == "" || sec[0] == '.' {
-			sec = "0" + sec
-		}
-	}
-	return sec
+	return fmt.Sprintf("%d:%s", m, sec)
 }

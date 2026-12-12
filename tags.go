@@ -163,14 +163,23 @@ func (a *app) tagsSection(c *ui.Context, compact bool) {
 			ui.Text(c, "Metadata").FontWeight(500).TextColor(p.dim)
 			ui.Spacer(c)
 			sw := ui.Switch(c, on).Label("Write metadata").Disabled(!canWrite)
-			label := ui.Text(c, "Write metadata").FontSize(12).TextColor(p.muted).SingleLine()
+			// The words beside the switch toggle it too.
+			lb := ui.ButtonBase(c.Key("tagsword")).Disabled(!canWrite)
+			var label ui.Element
+			lb.Children(func() {
+				label = ui.Text(c, "Write metadata").FontSize(12).TextColor(p.muted).SingleLine()
+			})
 			if canWrite {
 				label.TextColor(p.dim)
 			} else {
 				sw.Tooltip(a.tagsTip)
-				label.Tooltip(a.tagsTip)
+				lb.Tooltip(a.tagsTip)
 			}
 			if sw.Changed() {
+				changed = true
+			}
+			if lb.Clicked() && canWrite {
+				a.tagsOn = !a.tagsOn
 				changed = true
 			}
 		})
