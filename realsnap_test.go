@@ -37,8 +37,8 @@ func TestRealSnapshot(t *testing.T) {
 			tt.Frame()
 		}
 	}
-	drain(func() bool { return a.info != nil || a.fetchErr != "" })
-	if a.info == nil {
+	drain(func() bool { return a.Info != nil || a.fetchErr != "" })
+	if a.Info == nil {
 		t.Fatal(a.fetchErr)
 	}
 	for i := 0; i < 20; i++ {
@@ -49,9 +49,9 @@ func TestRealSnapshot(t *testing.T) {
 	saveSnap(t, tt, "5-real-loaded")
 	a.download()
 	tt.Advance(time.Second) // the downloads panel slides in
-	drain(func() bool { return len(a.jobs) > 0 && a.jobs[0].phase.Finished() })
-	if a.jobs[0].phase != engine.Done {
-		t.Fatalf("job %v: %s", a.jobs[0].phase, a.jobs[0].detail)
+	drain(func() bool { return len(a.jobs) > 0 && a.jobs[0].Phase.Finished() })
+	if a.jobs[0].Phase != engine.Done {
+		t.Fatalf("job %v: %s", a.jobs[0].Phase, a.jobs[0].Detail)
 	}
 	tt.Frame()
 	saveSnap(t, tt, "6-real-done")

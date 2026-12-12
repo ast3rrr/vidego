@@ -390,3 +390,21 @@ func (t *Track) Result() Codec {
 	}
 	return t.Codec
 }
+
+// Summary is the line under a video's title: "jawed · 0:19 · youtube".
+func (in *Info) Summary() string {
+	var parts []string
+	for _, p := range []string{in.Uploader, durationText(in.Duration), in.Source} {
+		if p != "" {
+			parts = append(parts, p)
+		}
+	}
+	return strings.Join(parts, " · ")
+}
+
+func durationText(d time.Duration) string {
+	if d <= 0 {
+		return ""
+	}
+	return FormatClock(d.Round(time.Second))
+}

@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/ast3rrr/vidego/internal/media"
+	"github.com/ast3rrr/vidego/internal/pick"
 )
 
 // chip is one choice of a row.
@@ -23,22 +24,22 @@ type chipRow struct {
 	apply func(i int)
 }
 
-func chipsOf(os []chipOpt) []chip {
+func chipsOf(os []pick.ChipOpt) []chip {
 	out := make([]chip, len(os))
 	for i, o := range os {
-		out[i] = chip{o.label, o.off, o.tip}
+		out[i] = chip{o.Label, o.Off, o.Tip}
 	}
 	return out
 }
 
-func optChips[T comparable](os []opt[T]) ([]chip, func(v T) int) {
+func optChips[T comparable](os []pick.Opt[T]) ([]chip, func(v T) int) {
 	cs := make([]chip, len(os))
 	for i, o := range os {
-		cs[i] = chip{o.label, o.off, o.tip}
+		cs[i] = chip{o.Label, o.Off, o.Tip}
 	}
 	return cs, func(v T) int {
 		for i, o := range os {
-			if o.val == v {
+			if o.Val == v {
 				return i
 			}
 		}
@@ -55,59 +56,59 @@ func (m *model) rows(s section) []chipRow {
 	switch s {
 	case secMode:
 		sel := 0
-		for i, md := range modes {
-			if md == p.f.mode {
+		for i, md := range media.Modes() {
+			if md == p.F.Mode {
 				sel = i
 			}
 		}
-		return []chipRow{{chips: chipsOf(p.modeOpt), sel: sel, apply: p.setMode}}
+		return []chipRow{{chips: chipsOf(p.ModeOpts), sel: sel, apply: p.SetMode}}
 	case secVideo:
-		res := make([]chip, len(p.groups))
-		for i, g := range p.groups {
-			res[i] = chip{g.label, g.off, g.tip}
+		res := make([]chip, len(p.Groups))
+		for i, g := range p.Groups {
+			res[i] = chip{g.Label, g.Off, g.Tip}
 		}
-		rows := []chipRow{{title: "Resolution", chips: res, sel: p.gsel, apply: p.setGroup}}
-		if p.gsel >= 0 && len(p.groups[p.gsel].fmts) > 1 {
-			g := p.groups[p.gsel]
-			fs := make([]chip, len(g.fmts))
-			for i, f := range g.fmts {
-				fs[i] = chip{f.label, f.off, f.tip}
+		rows := []chipRow{{title: "Resolution", chips: res, sel: p.GSel, apply: p.SetGroup}}
+		if p.GSel >= 0 && len(p.Groups[p.GSel].Fmts) > 1 {
+			g := p.Groups[p.GSel]
+			fs := make([]chip, len(g.Fmts))
+			for i, f := range g.Fmts {
+				fs[i] = chip{f.Label, f.Off, f.Tip}
 			}
-			rows = append(rows, chipRow{title: "Format", chips: fs, sel: p.csel,
-				apply: func(i int) { p.setVideo(g.fmts[i].f.ID) }})
+			rows = append(rows, chipRow{title: "Format", chips: fs, sel: p.CSel,
+				apply: func(i int) { p.SetVideo(g.Fmts[i].F.ID) }})
 		}
 		return rows
 	case secAudio:
-		cs := make([]chip, len(p.aopts))
-		for i, o := range p.aopts {
-			cs[i] = chip{o.label, o.off, o.tip}
+		cs := make([]chip, len(p.AOpts))
+		for i, o := range p.AOpts {
+			cs[i] = chip{o.Label, o.Off, o.Tip}
 		}
-		return []chipRow{{chips: cs, sel: p.asel, apply: func(i int) { p.setAudio(p.aopts[i].f.ID) }}}
+		return []chipRow{{chips: cs, sel: p.ASel, apply: func(i int) { p.SetAudio(p.AOpts[i].F.ID) }}}
 	case secContainer:
 		var rows []chipRow
-		md := p.f.mode
+		md := p.F.Mode
 		if md.WantsVideo() {
-			cs, idx := optChips(p.vcontOpts)
-			rows = append(rows, chipRow{title: "Video", chips: cs, sel: idx(p.f.vcont),
-				apply: func(i int) { p.f.vcont = p.vcontOpts[i].val; p.revalidate() }})
+			cs, idx := optChips(p.VContOpts)
+			rows = append(rows, chipRow{title: "Video", chips: cs, sel: idx(p.F.VCont),
+				apply: func(i int) { p.F.VCont = p.VContOpts[i].Val; p.Revalidate() }})
 		}
 		if md == media.Separate || md == media.AudioOnly {
-			cs, idx := optChips(p.acontOpts)
-			rows = append(rows, chipRow{title: "Audio", chips: cs, sel: idx(p.f.acont),
-				apply: func(i int) { p.f.acont = p.acontOpts[i].val; p.revalidate() }})
+			cs, idx := optChips(p.AContOpts)
+			rows = append(rows, chipRow{title: "Audio", chips: cs, sel: idx(p.F.ACont),
+				apply: func(i int) { p.F.ACont = p.AContOpts[i].Val; p.Revalidate() }})
 		}
 		return rows
 	case secCodec:
 		var rows []chipRow
-		if p.f.mode.WantsVideo() {
-			cs, idx := optChips(p.vcodecOpts)
-			rows = append(rows, chipRow{title: "Video", chips: cs, sel: idx(p.f.vcodec),
-				apply: func(i int) { p.f.vcodec = p.vcodecOpts[i].val; p.revalidate() }})
+		if p.F.Mode.WantsVideo() {
+			cs, idx := optChips(p.VCodecOpts)
+			rows = append(rows, chipRow{title: "Video", chips: cs, sel: idx(p.F.VCodec),
+				apply: func(i int) { p.F.VCodec = p.VCodecOpts[i].Val; p.Revalidate() }})
 		}
-		if p.f.mode.WantsAudio() {
-			cs, idx := optChips(p.acodecOpts)
-			rows = append(rows, chipRow{title: "Audio", chips: cs, sel: idx(p.f.acodec),
-				apply: func(i int) { p.f.acodec = p.acodecOpts[i].val; p.revalidate() }})
+		if p.F.Mode.WantsAudio() {
+			cs, idx := optChips(p.ACodecOpts)
+			rows = append(rows, chipRow{title: "Audio", chips: cs, sel: idx(p.F.ACodec),
+				apply: func(i int) { p.F.ACodec = p.ACodecOpts[i].Val; p.Revalidate() }})
 		}
 		return rows
 	}

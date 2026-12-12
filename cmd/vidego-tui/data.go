@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"github.com/ast3rrr/vidego/internal/pick"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -63,16 +64,7 @@ func xdgDownloads(path, home string) string {
 
 // prefs are the choices remembered between runs. They live in a file of the
 // terminal app's own: the desktop app rewrites its settings.json whole.
-type prefs struct {
-	Set        bool   `json:"set"`
-	Dir        string `json:"dir"`
-	Mode       int    `json:"mode"`
-	VContainer string `json:"videoContainer"`
-	AContainer string `json:"audioContainer"`
-	VCodec     string `json:"videoCodec"`
-	ACodec     string `json:"audioCodec"`
-	Meta       bool   `json:"meta,omitempty"` // write tags, chapters and cover art
-}
+type prefs = pick.Prefs
 
 func prefsPath(data string) string {
 	if data == "" {

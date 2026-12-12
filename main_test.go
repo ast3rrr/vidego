@@ -228,8 +228,8 @@ func TestFetchShowsTitle(t *testing.T) {
 	if len(fb.probed) != 1 || fb.probed[0] != "https://youtu.be/abc" {
 		t.Errorf("probed %q", fb.probed)
 	}
-	if !tt.HasText(".mp4") || a.outNames != "Me at the zoo.mp4" {
-		t.Errorf("no extension shown: %q (%s)", tt.Texts(), a.outNames)
+	if !tt.HasText(".mp4") || a.OutNames != "Me at the zoo.mp4" {
+		t.Errorf("no extension shown: %q (%s)", tt.Texts(), a.OutNames)
 	}
 	if tt.HasText("Paste a link to get started") {
 		t.Errorf("empty state still shown")
@@ -240,8 +240,8 @@ func TestFetchShowsTitle(t *testing.T) {
 			t.Errorf("missing %q", s)
 		}
 	}
-	if a.gsel < 0 || a.groups[a.gsel].label != "2160p60" {
-		t.Errorf("default group %d", a.gsel)
+	if a.GSel < 0 || a.Groups[a.GSel].Label != "2160p60" {
+		t.Errorf("default group %d", a.GSel)
 	}
 }
 
@@ -286,32 +286,32 @@ func TestQualityAndCodecChips(t *testing.T) {
 	if err := tt.Click("VP9 · 30.0 MB"); err != nil {
 		t.Fatal(err)
 	}
-	if a.f.video != "303" || a.cur.Video != "303" {
-		t.Errorf("video %q", a.f.video)
+	if a.F.Video != "303" || a.Cur.Video != "303" {
+		t.Errorf("video %q", a.F.Video)
 	}
 	// Another resolution keeps the codec when it has it.
 	if err := tt.Click("720p"); err != nil {
 		t.Fatal(err)
 	}
-	if a.f.video != "247" {
-		t.Errorf("720p took %q, want the VP9 format", a.f.video)
+	if a.F.Video != "247" {
+		t.Errorf("720p took %q, want the VP9 format", a.F.Video)
 	}
-	if a.sizeText != "≈12.1 MB" || !tt.HasText("≈12.1 MB") {
-		t.Errorf("size %q", a.sizeText)
+	if a.SizeText != "≈12.1 MB" || !tt.HasText("≈12.1 MB") {
+		t.Errorf("size %q", a.SizeText)
 	}
 }
 
 func TestMovWithVP9ShowsError(t *testing.T) {
 	a, tt := newTest(t, &fakeBackend{})
 	fetch(t, a, tt)
-	a.f.video = "303"
-	a.f.vcont = media.MOV
-	a.revalidate(false)
+	a.F.Video = "303"
+	a.F.VCont = media.MOV
+	a.Revalidate()
 	tt.Frame()
-	if !strings.Contains(a.planErr, "can't hold VP9") {
-		t.Fatalf("planErr %q", a.planErr)
+	if !strings.Contains(a.PlanErr, "can't hold VP9") {
+		t.Fatalf("planErr %q", a.PlanErr)
 	}
-	if !tt.HasText(a.planErr) {
+	if !tt.HasText(a.PlanErr) {
 		t.Errorf("error not shown: %q", tt.Texts())
 	}
 	if !disabled(tt, "Download") {
@@ -329,8 +329,8 @@ func TestSelectByClick(t *testing.T) {
 	if err := tt.Click(media.MKV.Label()); err != nil {
 		t.Fatal(err)
 	}
-	if a.cur.VideoContainer != media.MKV || !tt.HasText(".mkv") {
-		t.Errorf("container %q, texts %q", a.cur.VideoContainer, tt.Texts())
+	if a.Cur.VideoContainer != media.MKV || !tt.HasText(".mkv") {
+		t.Errorf("container %q, texts %q", a.Cur.VideoContainer, tt.Texts())
 	}
 }
 
@@ -349,10 +349,10 @@ func TestDownloadProgressAndCancel(t *testing.T) {
 	if r.Mode != media.Muxed || r.Video != "401" || r.Audio != "140" ||
 		r.VideoContainer != media.MP4 || r.AudioContainer != "" ||
 		r.VideoCodec != media.Copy || r.AudioCodec != media.Copy ||
-		r.Dir != "/tmp/dl" || r.Name != "Me at the zoo" || r.Info != a.info {
+		r.Dir != "/tmp/dl" || r.Name != "Me at the zoo" || r.Info != a.Info {
 		t.Errorf("request %+v", r)
 	}
-	if a.jobs[0].thumb != a.info.Thumbnail {
+	if a.jobs[0].thumb != a.Info.Thumbnail {
 		t.Errorf("job has no thumbnail")
 	}
 
@@ -443,12 +443,12 @@ func TestNoFFmpegDefaultsToProgressive(t *testing.T) {
 	fb := &fakeBackend{missing: []string{"ffmpeg"}}
 	a, tt := newTest(t, fb)
 	fetch(t, a, tt)
-	f := a.f
-	if f.mode != media.Muxed || f.video != "18" || a.cur.Audio != "" || f.vcont != media.MP4 {
-		t.Fatalf("form %+v, request %+v", f, a.cur)
+	f := a.F
+	if f.Mode != media.Muxed || f.Video != "18" || a.Cur.Audio != "" || f.VCont != media.MP4 {
+		t.Fatalf("form %+v, request %+v", f, a.Cur)
 	}
-	if a.needFF || a.planErr != "" {
-		t.Fatalf("needFF %v planErr %q", a.needFF, a.planErr)
+	if a.NeedFF || a.PlanErr != "" {
+		t.Fatalf("needFF %v planErr %q", a.NeedFF, a.PlanErr)
 	}
 	if disabled(tt, "Download") {
 		t.Errorf("Download should work")
@@ -457,34 +457,34 @@ func TestNoFFmpegDefaultsToProgressive(t *testing.T) {
 		t.Errorf("no hint: %q", tt.Texts())
 	}
 	// Only the progressive resolution can be chosen in Video + Audio.
-	for gi, g := range a.groups {
-		want := g.label != "360p"
-		if g.off != want {
-			t.Errorf("group %s off=%v", g.label, g.off)
+	for gi, g := range a.Groups {
+		want := g.Label != "360p"
+		if g.Off != want {
+			t.Errorf("group %s off=%v", g.Label, g.Off)
 		}
-		if g.off && !strings.Contains(g.tip, "Combining video and audio into one file needs ffmpeg.") {
-			t.Errorf("group %d tip %q", gi, g.tip)
+		if g.Off && !strings.Contains(g.Tip, "Combining video and audio into one file needs ffmpeg.") {
+			t.Errorf("group %d tip %q", gi, g.Tip)
 		}
 	}
-	if !strings.Contains(a.groups[0].tip, a.ffInstall) {
-		t.Errorf("tip without install hint: %q", a.groups[0].tip)
+	if !strings.Contains(a.Groups[0].Tip, a.FFInstall) {
+		t.Errorf("tip without install hint: %q", a.Groups[0].Tip)
 	}
 	if !disabled(tt, "1080p60") {
 		t.Errorf("1080p60 should be disabled")
 	}
 	// Containers and codecs: only what needs no conversion.
-	for _, o := range a.vcontOpts {
-		if o.off != (o.val != media.MP4) {
-			t.Errorf("container %s off=%v", o.val, o.off)
+	for _, o := range a.VContOpts {
+		if o.Off != (o.Val != media.MP4) {
+			t.Errorf("container %s off=%v", o.Val, o.Off)
 		}
-		if o.off && o.val != media.WebM && !strings.Contains(o.tip, "Saving as "+o.val.Label()+" needs ffmpeg. This stream comes as MP4.") {
-			t.Errorf("container tip %q", o.tip)
+		if o.Off && o.Val != media.WebM && !strings.Contains(o.Tip, "Saving as "+o.Val.Label()+" needs ffmpeg. This stream comes as MP4.") {
+			t.Errorf("container tip %q", o.Tip)
 		}
 	}
-	for _, o := range a.vcodecOpts {
+	for _, o := range a.VCodecOpts {
 		// H.264 is the stream's own codec: nothing to convert.
-		if o.off != (o.val != media.Copy && o.val != media.H264) {
-			t.Errorf("codec %s off=%v", o.val, o.off)
+		if o.Off != (o.Val != media.Copy && o.Val != media.H264) {
+			t.Errorf("codec %s off=%v", o.Val, o.Off)
 		}
 	}
 	// A disabled option in a select cannot be chosen.
@@ -493,8 +493,8 @@ func TestNoFFmpegDefaultsToProgressive(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Click(media.MKV.Label())
-	if a.f.vcont != media.MP4 {
-		t.Errorf("chose a disabled container: %s", a.f.vcont)
+	if a.F.VCont != media.MP4 {
+		t.Errorf("chose a disabled container: %s", a.F.VCont)
 	}
 	tt.Key(0, ui.KeyEscape)
 }
@@ -503,42 +503,42 @@ func TestNoFFmpegModesFollow(t *testing.T) {
 	fb := &fakeBackend{missing: []string{"ffmpeg"}}
 	a, tt := newTest(t, fb)
 	fetch(t, a, tt)
-	for i, o := range a.modeOpt {
-		if o.off {
-			t.Errorf("mode %s should work with a progressive format and separate streams", o.label)
+	for i, o := range a.ModeOpts {
+		if o.Off {
+			t.Errorf("mode %s should work with a progressive format and separate streams", o.Label)
 		}
 		_ = i
 	}
 	if err := tt.Click("Separate files"); err != nil {
 		t.Fatal(err)
 	}
-	if a.f.mode != media.Separate || a.needFF || a.planErr != "" {
-		t.Fatalf("form %+v needFF %v err %q", a.f, a.needFF, a.planErr)
+	if a.F.Mode != media.Separate || a.NeedFF || a.PlanErr != "" {
+		t.Fatalf("form %+v needFF %v err %q", a.F, a.NeedFF, a.PlanErr)
 	}
-	if a.f.video == "18" || a.cur.Video == "" || a.cur.Audio == "" {
-		t.Errorf("request %+v", a.cur)
+	if a.F.Video == "18" || a.Cur.Video == "" || a.Cur.Audio == "" {
+		t.Errorf("request %+v", a.Cur)
 	}
-	if a.ext != ".mp4 + .m4a" {
-		t.Errorf("ext %q", a.ext)
+	if a.Ext != ".mp4 + .m4a" {
+		t.Errorf("ext %q", a.Ext)
 	}
 	// Opus is saved as WebM, as served.
 	if err := tt.Click("160k Opus · 3.4 MB"); err != nil {
 		t.Fatal(err)
 	}
-	if a.f.acont != media.WebM || a.needFF || a.ext != ".mp4 + .webm" {
-		t.Errorf("acont %s ext %q needFF %v", a.f.acont, a.ext, a.needFF)
+	if a.F.ACont != media.WebM || a.NeedFF || a.Ext != ".mp4 + .webm" {
+		t.Errorf("acont %s ext %q needFF %v", a.F.ACont, a.Ext, a.NeedFF)
 	}
 	if err := tt.Click("Audio only"); err != nil {
 		t.Fatal(err)
 	}
-	if a.ext != ".webm" || a.needFF {
-		t.Errorf("ext %q", a.ext)
+	if a.Ext != ".webm" || a.NeedFF {
+		t.Errorf("ext %q", a.Ext)
 	}
 	if err := tt.Click("Video only"); err != nil {
 		t.Fatal(err)
 	}
-	if a.needFF || a.cur.Mode != media.VideoOnly {
-		t.Errorf("video only: %+v", a.cur)
+	if a.NeedFF || a.Cur.Mode != media.VideoOnly {
+		t.Errorf("video only: %+v", a.Cur)
 	}
 }
 
@@ -546,11 +546,11 @@ func TestNoFFmpegNoProgressive(t *testing.T) {
 	fb := &fakeBackend{missing: []string{"ffmpeg"}, info: noProgressive()}
 	a, tt := newTest(t, fb)
 	fetch(t, a, tt)
-	if a.f.mode != media.Separate || a.needFF || a.planErr != "" {
-		t.Fatalf("form %+v needFF %v err %q", a.f, a.needFF, a.planErr)
+	if a.F.Mode != media.Separate || a.NeedFF || a.PlanErr != "" {
+		t.Fatalf("form %+v needFF %v err %q", a.F, a.NeedFF, a.PlanErr)
 	}
-	m := a.modeOpt[media.Muxed]
-	if !m.off || !strings.Contains(m.tip, "Combining video and audio into one file needs ffmpeg.") {
+	m := a.ModeOpts[media.Muxed]
+	if !m.Off || !strings.Contains(m.Tip, "Combining video and audio into one file needs ffmpeg.") {
 		t.Errorf("Video + Audio %+v", m)
 	}
 	if !disabled(tt, "Video + Audio") {
@@ -566,12 +566,12 @@ func TestDownloadDisabledWithReasonWhenFFmpegNeeded(t *testing.T) {
 	a, tt := newTest(t, fb)
 	fetch(t, a, tt)
 	// A form that slipped through, as saved preferences might leave it.
-	a.f.mode = media.AudioOnly
-	a.f.acont, a.f.acodec = media.MP3File, media.MP3
-	a.revalidate(false)
+	a.F.Mode = media.AudioOnly
+	a.F.ACont, a.F.ACodec = media.MP3File, media.MP3
+	a.Revalidate()
 	tt.Frame()
-	if !a.needFF || !strings.Contains(a.ffWhy, "Converting") && !strings.Contains(a.ffWhy, "MP3") {
-		t.Fatalf("needFF %v why %q", a.needFF, a.ffWhy)
+	if !a.NeedFF || !strings.Contains(a.FFWhy, "Converting") && !strings.Contains(a.FFWhy, "MP3") {
+		t.Fatalf("needFF %v why %q", a.NeedFF, a.FFWhy)
 	}
 	acc, _ := tt.Access("Download")
 	if !acc.Disabled || !strings.Contains(acc.Description, "ffmpeg") {
@@ -587,7 +587,7 @@ func TestFFmpegAppearsReenablesEverything(t *testing.T) {
 	fb := &fakeBackend{missing: []string{"ffmpeg"}}
 	a, tt := newTest(t, fb)
 	fetch(t, a, tt)
-	if !a.groups[0].off {
+	if !a.Groups[0].Off {
 		t.Fatal("2160p should be off")
 	}
 	fb.missing = nil
@@ -595,19 +595,19 @@ func TestFFmpegAppearsReenablesEverything(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	for _, g := range a.groups {
-		if g.off {
-			t.Errorf("%s still off", g.label)
+	for _, g := range a.Groups {
+		if g.Off {
+			t.Errorf("%s still off", g.Label)
 		}
 	}
-	for _, o := range a.modeOpt {
-		if o.off {
-			t.Errorf("%s still off", o.label)
+	for _, o := range a.ModeOpts {
+		if o.Off {
+			t.Errorf("%s still off", o.Label)
 		}
 	}
-	for _, o := range a.vcontOpts {
-		if o.off {
-			t.Errorf("%s still off", o.val)
+	for _, o := range a.VContOpts {
+		if o.Off {
+			t.Errorf("%s still off", o.Val)
 		}
 	}
 	if tt.HasText("ffmpeg not found") || tt.HasText("Higher qualities need ffmpeg to add the sound.") {
@@ -631,8 +631,8 @@ func TestReencodeHintAndClipboard(t *testing.T) {
 	if tt.HasText(reencodeMsg) {
 		t.Error("hint shown for copy")
 	}
-	a.f.vcodec = media.H264
-	a.revalidate(false)
+	a.F.VCodec = media.H264
+	a.Revalidate()
 	tt.Frame()
 	if !tt.HasText(reencodeMsg) {
 		t.Error("hint missing for re-encode")
@@ -659,7 +659,7 @@ func TestProgressText(t *testing.T) {
 		{engine.Status{Done: 900_000, Total: 45_100_000}, "900 KB / 45.1 MB"},
 		{engine.Status{Done: 5_000_000}, "5.0 MB"},
 	} {
-		if got := progressText(c.st); got != c.want {
+		if got := engine.ProgressText(c.st); got != c.want {
 			t.Errorf("got %q want %q", got, c.want)
 		}
 	}
@@ -963,7 +963,7 @@ func TestFetchShortcutFromAnywhere(t *testing.T) {
 		tt.Frame()
 		// The focus is nowhere in particular.
 		tt.Key(mod, ui.KeyEnter)
-		pump(t, fb, tt, func() bool { return a.info != nil })
+		pump(t, fb, tt, func() bool { return a.Info != nil })
 		if len(fb.probed) != 1 {
 			t.Errorf("%s+Enter: probed %q", name, fb.probed)
 		}
@@ -991,7 +991,7 @@ func TestEnterInFieldFetchesOnce(t *testing.T) {
 	tt.Click("Video link")
 	tt.Type("https://youtu.be/abc")
 	tt.Key(ui.Shift, ui.KeyEnter)
-	pump(t, fb, tt, func() bool { return a.info != nil })
+	pump(t, fb, tt, func() bool { return a.Info != nil })
 	if len(fb.probed) != 1 {
 		t.Errorf("probed %q", fb.probed)
 	}
@@ -1010,7 +1010,7 @@ func TestEscapeCancelsProbe(t *testing.T) {
 	if !a.probing || !tt.HasText("Cancel") || tt.HasText("Paste a link to get started") {
 		t.Fatalf("not probing: %q", tt.Texts())
 	}
-	if a.info != nil || tt.HasText("Me at the zoo") {
+	if a.Info != nil || tt.HasText("Me at the zoo") {
 		t.Fatal("content before the answer")
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -1029,7 +1029,7 @@ func TestEscapeCancelsProbe(t *testing.T) {
 	close(fb.block)
 	time.Sleep(20 * time.Millisecond)
 	fb.flush(tt)
-	if a.info != nil {
+	if a.Info != nil {
 		t.Error("an abandoned probe loaded")
 	}
 }
@@ -1072,7 +1072,7 @@ func TestSkeletonWhileLoadingThenContent(t *testing.T) {
 		t.Error("the skeleton does not pulse")
 	}
 	close(fb.block)
-	pump(t, fb, tt, func() bool { return a.info != nil })
+	pump(t, fb, tt, func() bool { return a.Info != nil })
 	tt.Advance(2 * time.Second)
 	if !tt.HasText("Me at the zoo") || !tt.HasText("Video quality") {
 		t.Errorf("texts %q", tt.Texts())
@@ -1270,13 +1270,13 @@ func TestDuplicateDownload(t *testing.T) {
 		t.Fatal("the same download started twice")
 	}
 	// Other options make another download.
-	a.name = "zoo"
-	a.revalidate(false)
+	a.Name = "zoo"
+	a.Revalidate()
 	if a.dupRunning {
 		t.Error("another file name counts as the same download")
 	}
-	a.name = "Me at the zoo"
-	a.revalidate(false)
+	a.Name = "Me at the zoo"
+	a.Revalidate()
 
 	// Done: Download asks first. (The pointer leaves and comes back, as a
 	// hand's does: MyGo's tester sends no click to a button that turned on

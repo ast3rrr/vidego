@@ -423,46 +423,46 @@ func TestChoosingMode(t *testing.T) {
 	h := fetched(t, okTools())
 	h.m.setFocus(secMode)
 	h.press("right") // Separate files
-	if h.m.p.f.mode != media.Separate {
-		t.Fatalf("mode %v", h.m.p.f.mode)
+	if h.m.p.F.Mode != media.Separate {
+		t.Fatalf("mode %v", h.m.p.F.Mode)
 	}
 	h.wantScreen("Saves as")
 	h.press("right", "right") // Audio only
-	if h.m.p.f.mode != media.AudioOnly {
-		t.Fatalf("mode %v", h.m.p.f.mode)
+	if h.m.p.F.Mode != media.AudioOnly {
+		t.Fatalf("mode %v", h.m.p.F.Mode)
 	}
 	// Audio only: no video section.
 	h.wantNoScreen("Resolution")
-	if got := h.m.p.cur; got.Mode != media.AudioOnly || got.Audio == "" {
+	if got := h.m.p.Cur; got.Mode != media.AudioOnly || got.Audio == "" {
 		t.Errorf("request %+v", got)
 	}
 	h.press("left", "left", "left") // back to Video + Audio
-	if h.m.p.f.mode != media.Muxed {
-		t.Errorf("mode %v", h.m.p.f.mode)
+	if h.m.p.F.Mode != media.Muxed {
+		t.Errorf("mode %v", h.m.p.F.Mode)
 	}
 }
 
 func TestChoosingResolutionAndAudio(t *testing.T) {
 	h := fetched(t, okTools())
 	h.m.setFocus(secVideo)
-	before := h.m.p.f.video
+	before := h.m.p.F.Video
 	h.press("right") // 1440 does not exist: next is 1080p
-	if h.m.p.f.video == before {
+	if h.m.p.F.Video == before {
 		t.Error("the video did not change")
 	}
-	vf, _ := h.m.p.info.Format(h.m.p.f.video)
+	vf, _ := h.m.p.Info.Format(h.m.p.F.Video)
 	if vf.Height != 1080 {
 		t.Errorf("chose %dp, want 1080p", vf.Height)
 	}
 	// Another codec of the same resolution, in the second row.
 	h.press("down", "right")
-	vf2, _ := h.m.p.info.Format(h.m.p.f.video)
+	vf2, _ := h.m.p.Info.Format(h.m.p.F.Video)
 	if vf2.Height != 1080 || vf2.ID == vf.ID {
 		t.Errorf("format %s (%dp) after choosing another codec", vf2.ID, vf2.Height)
 	}
 	h.m.setFocus(secAudio)
 	h.press("right")
-	af, _ := h.m.p.info.Format(h.m.p.f.audio)
+	af, _ := h.m.p.Info.Format(h.m.p.F.Audio)
 	if af.ID != "251" && af.ID != "140" {
 		t.Errorf("audio %s", af.ID)
 	}
@@ -472,15 +472,15 @@ func TestContainersAndCodecs(t *testing.T) {
 	h := fetched(t, okTools())
 	h.m.setFocus(secContainer)
 	h.press("right") // MKV
-	if h.m.p.f.vcont != media.MKV {
-		t.Errorf("container %v", h.m.p.f.vcont)
+	if h.m.p.F.VCont != media.MKV {
+		t.Errorf("container %v", h.m.p.F.VCont)
 	}
 	h.m.setFocus(secCodec)
 	h.press("right") // H.264
-	if h.m.p.f.vcodec != media.H264 {
-		t.Errorf("codec %v", h.m.p.f.vcodec)
+	if h.m.p.F.VCodec != media.H264 {
+		t.Errorf("codec %v", h.m.p.F.VCodec)
 	}
-	if !h.m.p.reencode {
+	if !h.m.p.Reencode {
 		t.Error("the request does not say it re-encodes")
 	}
 	h.wantScreen(".mkv")
@@ -489,7 +489,7 @@ func TestContainersAndCodecs(t *testing.T) {
 func TestDownloadProgressAndDone(t *testing.T) {
 	h := fetched(t, okTools())
 	h.deliver(tea.WindowSizeMsg{Width: 130, Height: 50}) // wide: the drawer stands beside the form
-	dir := h.m.p.dir
+	dir := h.m.p.Dir
 	h.press("enter") // focus is on Download
 	if len(h.be.submits) != 1 {
 		t.Fatalf("%d submits", len(h.be.submits))
@@ -515,7 +515,7 @@ func TestDownloadProgressAndDone(t *testing.T) {
 	up(engine.Status{Phase: engine.Done, Fraction: 1, Total: 45_100_000, Outputs: []string{dir + "/Me at the zoo.mp4"}})
 	h.flush()
 	h.wantScreen("Done · 45.1 MB")
-	if j := h.m.jobs[0]; j.running() || j.first == "" {
+	if j := h.m.jobs[0]; j.Running() || j.First == "" {
 		t.Errorf("job %+v", j)
 	}
 	// A finished job is removed with x, once the list has the keyboard.
@@ -610,19 +610,19 @@ func TestWithoutFFmpegOptionsAreDimmed(t *testing.T) {
 
 	// The form fell back to what needs no ffmpeg: a stream with sound in
 	// the container it comes in.
-	if p.needFF || p.planErr != "" {
-		t.Fatalf("the starting choice needs ffmpeg: %q %q", p.ffWhy, p.planErr)
+	if p.NeedFF || p.PlanErr != "" {
+		t.Fatalf("the starting choice needs ffmpeg: %q %q", p.FFWhy, p.PlanErr)
 	}
-	if got := p.f.video; got != "18" {
+	if got := p.F.Video; got != "18" {
 		t.Errorf("video %s, want 18 (360p with sound)", got)
 	}
 	// The best resolutions are off, with the reason.
 	var off []string
-	for _, g := range p.groups {
-		if g.off {
-			off = append(off, g.label)
-			if !strings.Contains(g.tip, "needs ffmpeg") || !strings.Contains(g.tip, "Press i") {
-				t.Errorf("%s: tip %q", g.label, g.tip)
+	for _, g := range p.Groups {
+		if g.Off {
+			off = append(off, g.Label)
+			if !strings.Contains(g.Tip, "needs ffmpeg") || !strings.Contains(g.Tip, "Press i") {
+				t.Errorf("%s: tip %q", g.Label, g.Tip)
 			}
 		}
 	}
@@ -636,8 +636,8 @@ func TestWithoutFFmpegOptionsAreDimmed(t *testing.T) {
 		t.Fatalf("sub %d", h.m.sub)
 	}
 	h.press("left") // from 360p toward 720p: dimmed, so the choice stays and the reason shows
-	if p.f.video != "18" {
-		t.Errorf("a dimmed choice was taken: %s", p.f.video)
+	if p.F.Video != "18" {
+		t.Errorf("a dimmed choice was taken: %s", p.F.Video)
 	}
 	if !strings.Contains(h.m.flash, "needs ffmpeg") {
 		t.Errorf("flash %q", h.m.flash)
@@ -687,9 +687,9 @@ func TestInstallingFFmpegLiftsTheDimming(t *testing.T) {
 	if h.m.set.open {
 		t.Error("the install screen stays open")
 	}
-	for _, g := range h.m.p.groups {
-		if g.off {
-			t.Errorf("%s is still dimmed", g.label)
+	for _, g := range h.m.p.Groups {
+		if g.Off {
+			t.Errorf("%s is still dimmed", g.Label)
 		}
 	}
 	h.wantNoScreen("ffmpeg not found")
@@ -832,8 +832,8 @@ func TestMouse(t *testing.T) {
 		t.Fatalf("no chip:\n%s", strings.Join(lines, "\n"))
 	}
 	h.deliver(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
-	if h.m.p.f.mode != media.Separate || h.m.focus != secMode {
-		t.Errorf("mode %v, focus %v", h.m.p.f.mode, h.m.focus)
+	if h.m.p.F.Mode != media.Separate || h.m.focus != secMode {
+		t.Errorf("mode %v, focus %v", h.m.p.F.Mode, h.m.focus)
 	}
 	h.deliver(tea.MouseWheelMsg{Button: tea.MouseWheelDown})
 	if h.m.follow {
@@ -857,8 +857,8 @@ func TestPrefsAreSavedAndRestored(t *testing.T) {
 	h2 := newHarness(t, be2, options{Prefs: saved[len(saved)-1]})
 	h2.m.url.SetValue("x")
 	h2.run(h2.m.fetch())
-	if h2.m.p.f.vcont != media.MKV {
-		t.Errorf("container %v", h2.m.p.f.vcont)
+	if h2.m.p.F.VCont != media.MKV {
+		t.Errorf("container %v", h2.m.p.F.VCont)
 	}
 }
 
@@ -976,8 +976,8 @@ func TestPasteAlinkWhileOnTheForm(t *testing.T) {
 	h.m.setFocus(secName)
 	h.m.name.SetValue("")
 	h.deliver(tea.PasteMsg{Content: "naïve cut"})
-	if h.m.p.name != "naïve cut" {
-		t.Errorf("name %q", h.m.p.name)
+	if h.m.p.Name != "naïve cut" {
+		t.Errorf("name %q", h.m.p.Name)
 	}
 }
 
@@ -1046,8 +1046,8 @@ func TestMetaOffByDefault(t *testing.T) {
 	h.wantScreen("Write metadata")
 	h.wantNoScreen("Album artist")
 	h.wantNoScreen("Chapters")
-	if h.m.p.cur.Meta != nil {
-		t.Errorf("the request carries %+v", h.m.p.cur.Meta)
+	if h.m.p.Cur.Meta != nil {
+		t.Errorf("the request carries %+v", h.m.p.Cur.Meta)
 	}
 }
 
@@ -1063,7 +1063,7 @@ func TestMetaToggleOnPrefills(t *testing.T) {
 		h.m.tagIn[media.TagYear].Value() != "2019" || h.m.tagIn[media.TagGenre].Value() != "Rock" {
 		t.Errorf("fields: %q %q %q", h.m.tagIn[media.TagTitle].Value(), h.m.tagIn[media.TagArtist].Value(), h.m.tagIn[media.TagYear].Value())
 	}
-	m := h.m.p.cur.Meta
+	m := h.m.p.Cur.Meta
 	if m == nil || m.Title != "Song" || !m.Cover || len(m.Chapters) != 2 || m.Chapters[1].Start != 5*time.Second {
 		t.Errorf("request meta %+v", m)
 	}
@@ -1072,14 +1072,14 @@ func TestMetaToggleOnPrefills(t *testing.T) {
 	}
 	// Space again switches it off, and the request carries none.
 	h.press("space")
-	if h.m.p.cur.Meta != nil {
+	if h.m.p.Cur.Meta != nil {
 		t.Error("meta stays in the request when off")
 	}
 }
 
 func TestMetaRememberedAcrossRuns(t *testing.T) {
 	h := metaHarness(t, okTools(), options{Prefs: prefs{Set: true, Meta: true}})
-	if !h.m.p.metaOn || h.m.p.cur.Meta == nil {
+	if !h.m.p.MetaOn || h.m.p.Cur.Meta == nil {
 		t.Error("the saved setting was not restored")
 	}
 	h.m.setFocus(secMeta)
@@ -1093,11 +1093,11 @@ func TestMetaWAVHidesAlbumArtistAndShowsTheNote(t *testing.T) {
 	h.m.setFocus(secMode)
 	h.press("right", "right", "right") // Audio only
 	h.m.setFocus(secContainer)
-	for i := 0; i < 6 && h.m.p.f.acont != media.WAV; i++ {
+	for i := 0; i < 6 && h.m.p.F.ACont != media.WAV; i++ {
 		h.press("right")
 	}
-	if h.m.p.f.acont != media.WAV {
-		t.Fatalf("container %v", h.m.p.f.acont)
+	if h.m.p.F.ACont != media.WAV {
+		t.Fatalf("container %v", h.m.p.F.ACont)
 	}
 	h.m.setFocus(secMeta)
 	h.wantNoScreen("Album artist")
@@ -1112,8 +1112,8 @@ func TestMetaChapterAddEditRemove(t *testing.T) {
 	metaOn(h)
 	stopOn(t, h, metaItem{kind: mkChapters})
 	h.press("a") // after the last (0:05): half a minute on
-	if n := len(h.m.p.chRows); n != 3 || h.m.p.chRows[2].start != "0:35" {
-		t.Fatalf("rows %d, %+v", n, h.m.p.chRows)
+	if n := len(h.m.p.Chapters); n != 3 || h.m.p.Chapters[2].Start != "0:35" {
+		t.Fatalf("rows %d, %+v", n, h.m.p.Chapters)
 	}
 	if it := h.m.metaCur(); it.kind != mkChapter || it.row != 2 {
 		t.Fatalf("the new row does not have the keys: %+v", it)
@@ -1132,11 +1132,11 @@ func TestMetaChapterAddEditRemove(t *testing.T) {
 	if h.m.metaEdit != 0 {
 		t.Error("Esc did not leave the field")
 	}
-	r := h.m.p.chRows[2]
-	if r.start != "1:10" || r.title != "Bridge a x r" {
+	r := h.m.p.Chapters[2]
+	if r.Start != "1:10" || r.Title != "Bridge a x r" {
 		t.Fatalf("row %+v", r)
 	}
-	cs := h.m.p.cur.Meta.Chapters
+	cs := h.m.p.Cur.Meta.Chapters
 	if len(cs) != 3 || cs[2].Start != 70*time.Second || cs[2].Title != "Bridge a x r" {
 		t.Errorf("request chapters %+v", cs)
 	}
@@ -1144,19 +1144,19 @@ func TestMetaChapterAddEditRemove(t *testing.T) {
 	// Remove the first row.
 	stopOn(t, h, metaItem{kind: mkChapter, row: 0})
 	h.press("x")
-	if len(h.m.p.chRows) != 2 || h.m.p.chRows[0].title != "Verse" {
-		t.Errorf("rows after remove %+v", h.m.p.chRows)
+	if len(h.m.p.Chapters) != 2 || h.m.p.Chapters[0].Title != "Verse" {
+		t.Errorf("rows after remove %+v", h.m.p.Chapters)
 	}
 	// Remove all, then the list says so, and r brings back the video's.
-	for len(h.m.p.chRows) > 0 {
+	for len(h.m.p.Chapters) > 0 {
 		stopOn(t, h, metaItem{kind: mkChapter, row: 0})
 		h.press("x")
 	}
 	h.wantScreen("No chapters.")
 	stopOn(t, h, metaItem{kind: mkChapters})
 	h.press("r")
-	if len(h.m.p.chRows) != 2 || h.m.p.chRows[0].title != "Intro" {
-		t.Errorf("reset: %+v", h.m.p.chRows)
+	if len(h.m.p.Chapters) != 2 || h.m.p.Chapters[0].Title != "Intro" {
+		t.Errorf("reset: %+v", h.m.p.Chapters)
 	}
 }
 
@@ -1169,10 +1169,10 @@ func TestMetaKeysTypeIntoFields(t *testing.T) {
 	if h.quit || h.m.help || h.m.set.open {
 		t.Fatal("a typed letter acted as a command")
 	}
-	if got := h.m.p.tags.Comment; got != "a x r q ? i" {
+	if got := h.m.p.Tags.Comment; got != "a x r q ? i" {
 		t.Errorf("comment %q", got)
 	}
-	if len(h.m.p.chRows) != 2 {
+	if len(h.m.p.Chapters) != 2 {
 		t.Error("a typed letter changed the chapters")
 	}
 }
@@ -1183,8 +1183,8 @@ func TestMetaBadYearBlocksDownload(t *testing.T) {
 	stopOn(t, h, metaItem{kind: mkTag, field: media.TagYear})
 	h.m.tagIn[media.TagYear].SetValue("")
 	h.typeText("20x4")
-	if h.m.p.planErr != "The year must be like 2024 or 2024-05-17." {
-		t.Fatalf("plan error %q", h.m.p.planErr)
+	if h.m.p.PlanErr != "The year must be like 2024 or 2024-05-17." {
+		t.Fatalf("plan error %q", h.m.p.PlanErr)
 	}
 	h.press("enter")
 	if len(h.be.submits) != 0 {
@@ -1196,7 +1196,7 @@ func TestMetaBadYearBlocksDownload(t *testing.T) {
 	h.m.formChanged(secMeta)
 	h.press("enter")
 	if len(h.be.submits) != 1 {
-		t.Fatalf("submits %d, plan error %q", len(h.be.submits), h.m.p.planErr)
+		t.Fatalf("submits %d, plan error %q", len(h.be.submits), h.m.p.PlanErr)
 	}
 }
 
@@ -1208,8 +1208,8 @@ func TestMetaBadChapterStartBlocksDownload(t *testing.T) {
 	h.m.chIn[1][0].SetValue("soon")
 	h.m.formChanged(secMeta)
 	h.press("esc")
-	if !strings.HasPrefix(h.m.p.planErr, "Chapter 2: ") {
-		t.Fatalf("plan error %q", h.m.p.planErr)
+	if !strings.HasPrefix(h.m.p.PlanErr, "Chapter 2: ") {
+		t.Fatalf("plan error %q", h.m.p.PlanErr)
 	}
 	h.press("enter")
 	if len(h.be.submits) != 0 {
@@ -1228,7 +1228,7 @@ func TestMetaSubmittedRequestCarriesEdits(t *testing.T) {
 	h.m.setFocus(secDownload)
 	h.press("enter")
 	if len(h.be.submits) != 1 {
-		t.Fatalf("submits %d: %q", len(h.be.submits), h.m.p.planErr)
+		t.Fatalf("submits %d: %q", len(h.be.submits), h.m.p.PlanErr)
 	}
 	m := h.be.submits[0].Meta
 	if m == nil || m.Album != "Live" || m.Cover || m.Title != "Song" || len(m.Chapters) != 2 {
@@ -1244,15 +1244,15 @@ func TestMetaEditsStayUntilTheNextLoad(t *testing.T) {
 	h.typeText("Jazz")
 	h.m.setFocus(secMode)
 	h.press("right") // another mode: the edit stays
-	if h.m.p.tags.Genre != "Jazz" || h.m.tagIn[media.TagGenre].Value() != "Jazz" {
-		t.Errorf("genre %q", h.m.p.tags.Genre)
+	if h.m.p.Tags.Genre != "Jazz" || h.m.tagIn[media.TagGenre].Value() != "Jazz" {
+		t.Errorf("genre %q", h.m.p.Tags.Genre)
 	}
 	h.m.url.SetValue("https://youtu.be/other")
 	h.run(h.m.fetch())
 	if h.m.tagIn[media.TagGenre].Value() != "Rock" {
 		t.Errorf("a new load keeps the old edit: %q", h.m.tagIn[media.TagGenre].Value())
 	}
-	if !h.m.p.metaOn {
+	if !h.m.p.MetaOn {
 		t.Error("the switch is forgotten on a new load")
 	}
 }
@@ -1265,17 +1265,17 @@ func TestMetaDimWithoutFFmpeg(t *testing.T) {
 	h.wantScreen("Write metadata")
 	h.wantScreen("Writing tags needs ffmpeg. Press i to see how to install ffmpeg.")
 	h.wantNoScreen("Album artist")
-	if h.m.p.cur.Meta != nil {
+	if h.m.p.Cur.Meta != nil {
 		t.Error("the request carries meta without ffmpeg")
 	}
 	h.press("space")
-	if h.m.p.metaOn == false && !h.m.p.ffmpeg && h.m.flash == "" {
+	if h.m.p.MetaOn == false && !h.m.p.FFmpeg && h.m.flash == "" {
 		t.Error("no reason given")
 	}
 	if !strings.Contains(h.m.flash, "Writing tags needs ffmpeg.") {
 		t.Errorf("flash %q", h.m.flash)
 	}
-	if h.m.p.cur.Meta != nil {
+	if h.m.p.Cur.Meta != nil {
 		t.Error("the switch took effect without ffmpeg")
 	}
 	if !strings.Contains(h.m.render(), "\x1b[") {
@@ -1327,8 +1327,8 @@ func TestMetaMouse(t *testing.T) {
 		t.Fatalf("no %q on screen:\n%s", text, h.screen())
 	}
 	click("Write metadata")
-	if !h.m.p.metaOn || h.m.focus != secMeta {
-		t.Fatalf("the click did not switch it on: %v %v", h.m.p.metaOn, h.m.focus)
+	if !h.m.p.MetaOn || h.m.focus != secMeta {
+		t.Fatalf("the click did not switch it on: %v %v", h.m.p.MetaOn, h.m.focus)
 	}
 	click("Genre")
 	if it := h.m.metaCur(); it.kind != mkTag || it.field != media.TagGenre {
@@ -1376,7 +1376,7 @@ func TestFetchSameLinkAgain(t *testing.T) {
 	}
 	h.wantScreen("This video is already loaded.")
 	// The page's own address of the video counts as the same link.
-	h.m.url.SetValue(h.m.p.info.URL)
+	h.m.url.SetValue(h.m.p.Info.URL)
 	h.press("enter")
 	if len(h.be.probes) != 1 {
 		t.Errorf("the video's page address was fetched again: %v", h.be.probes)

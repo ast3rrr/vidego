@@ -482,7 +482,7 @@ func (m *model) saveLabel(s section, name string) string {
 func (m *model) nameBlock(cw int) block {
 	ext := ""
 	if m.p != nil {
-		ext = m.p.ext
+		ext = m.p.Ext
 	}
 	return block{lines: []string{m.saveLabel(secName, "Name") + m.field(&m.name, m.saveFieldW(cw)) + " " + m.pal.faint().Render(ext)}}
 }
@@ -496,7 +496,7 @@ func (m *model) folderBlock(cw int) block {
 func (m *model) saveFieldW(cw int) int {
 	ext := 4
 	if m.p != nil {
-		ext = max(ansi.StringWidth(m.p.ext), ext)
+		ext = max(ansi.StringWidth(m.p.Ext), ext)
 	}
 	return max(cw-8-ext-1, 8)
 }
@@ -505,14 +505,14 @@ func (m *model) downloadBlock(cw int) block {
 	p := m.pal
 	pk := m.p
 	running, _ := m.dup()
-	ready := pk.planErr == "" && !pk.needFF && !running
+	ready := pk.PlanErr == "" && !pk.NeedFF && !running
 	btn := m.button("↓ Download", ready, m.focus == secDownload)
-	text, style := pk.sizeText, p.dimmed()
+	text, style := pk.SizeText, p.dimmed()
 	switch {
-	case pk.planErr != "":
-		text, style = pk.planErr, p.bad()
-	case pk.needFF:
-		text, style = pk.ffWhy, p.caution()
+	case pk.PlanErr != "":
+		text, style = pk.PlanErr, p.bad()
+	case pk.NeedFF:
+		text, style = pk.FFWhy, p.caution()
 	case running:
 		text, style = dupRunningMsg, p.faint()
 	}
@@ -572,7 +572,7 @@ func (m *model) chipsBlock(s section, cw int) block {
 		}
 		b.lines = append(b.lines, line)
 	}
-	if s == secVideo && m.p != nil && m.p.ownAud && m.p.f.mode == media.Muxed {
+	if s == secVideo && m.p != nil && m.p.OwnAud && m.p.F.Mode == media.Muxed {
 		b.lines = append(b.lines, p.faint().Render("The sound comes with this video."))
 	}
 	if len(b.lines) == 0 {
@@ -595,7 +595,7 @@ func (m *model) previewBody(c *canvas) {
 		}
 	} else {
 		word := "Loading…"
-		if m.pic.img == nil && (m.pic.mode == imagesNone || pk.info.Thumbnail == "") {
+		if m.pic.img == nil && (m.pic.mode == imagesNone || pk.Info.Thumbnail == "") {
 			word = "No picture"
 		}
 		bg := lipgloss.NewStyle().Background(p.chip).Foreground(p.muted)
@@ -603,7 +603,7 @@ func (m *model) previewBody(c *canvas) {
 		for i := range pic {
 			pic[i] = bg.Render(strings.Repeat(" ", cols))
 		}
-		if m.pic.mode == imagesNone || pk.info.Thumbnail == "" || m.pic.img == nil {
+		if m.pic.mode == imagesNone || pk.Info.Thumbnail == "" || m.pic.img == nil {
 			mid := rows / 2
 			pic[mid] = bg.Render(pad(strings.Repeat(" ", max((cols-len(word))/2, 0))+word, cols))
 		}
@@ -614,7 +614,7 @@ func (m *model) previewBody(c *canvas) {
 	if stacked {
 		room = m.fw - 4
 	}
-	for i, l := range wrap(pk.info.Title, max(room, 10)) {
+	for i, l := range wrap(pk.Info.Title, max(room, 10)) {
 		if i == 2 {
 			info[1] = fit(info[1], max(room-1, 1)-1) + "…"
 			break
@@ -628,9 +628,9 @@ func (m *model) previewBody(c *canvas) {
 	kv := func(k, v string) string {
 		return p.faint().Render(pad(k, 11)) + p.text().Render(fit(v, max(room-11, 1)))
 	}
-	info = append(info, kv("Best video", pk.bestVideo), kv("Best audio", pk.bestAudio), kv("Size", pk.sizeText))
-	if pk.outNames != "" {
-		info = append(info, kv("Saves as", pk.outNames))
+	info = append(info, kv("Best video", pk.BestVideo), kv("Best audio", pk.BestAudio), kv("Size", pk.SizeText))
+	if pk.OutNames != "" {
+		info = append(info, kv("Saves as", pk.OutNames))
 	}
 
 	c.add("")

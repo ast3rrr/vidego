@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/ast3rrr/vidego/internal/pick"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -36,26 +37,26 @@ func hovered(e ui.Element) (h bool) {
 // chip is a pill that chooses one of a row: selected ones take the accent
 // at a soft fill with the stronger accent as border, as the tokens say.
 // Unavailable ones are dimmed, and still show their tooltip.
-func (a *app) chip(c *ui.Context, o *chipOpt, selected, small bool) bool {
+func (a *app) chip(c *ui.Context, o *pick.ChipOpt, selected, small bool) bool {
 	p := a.p
 	h, fs, px := float32(chipH), float32(13), float32(12)
 	if small {
 		h, fs, px = chipSmallH, 11, 10
 	}
-	b := ui.ButtonBase(c).Height(h).PaddingX(px).Radius(radiusControl).Border(1, p.line2).Background(p.btn).Disabled(o.off)
+	b := ui.ButtonBase(c).Height(h).PaddingX(px).Radius(radiusControl).Border(1, p.line2).Background(p.btn).Disabled(o.Off)
 	txt := p.fg
 	if selected {
 		b.BorderColor(p.accent2).Background(p.accentSoft)
 		txt = p.accent
-	} else if !o.off {
+	} else if !o.Off {
 		hoverVeil(b, p.hover, radiusControl)
 	}
 	b.TextColor(txt).AccessSelected(selected)
-	if o.tip != "" {
-		b.Tooltip(o.tip)
+	if o.Tip != "" {
+		b.Tooltip(o.Tip)
 	}
 	b.Children(func() {
-		ui.Text(c, o.label).FontSize(fs).SingleLine().FontWeight(500)
+		ui.Text(c, o.Label).FontSize(fs).SingleLine().FontWeight(500)
 	})
 	return b.Clicked()
 }
@@ -132,13 +133,13 @@ func (a *app) dot(c *ui.Context, col ui.Color) {
 // optSelect is a compact select over options that may be unavailable:
 // those show dimmed with a tooltip saying why, and cannot be chosen. It
 // reports a new choice.
-func optSelect[T comparable](a *app, c *ui.Context, key string, v *T, opts []opt[T], label string) bool {
+func optSelect[T comparable](a *app, c *ui.Context, key string, v *T, opts []pick.Opt[T], label string) bool {
 	p := a.p
 	sel := ui.SelectBase(c.Key(key), v)
 	sel.Trigger.Label(label).Height(30).PaddingX(10).Gap(8).Radius(8).Border(1, p.line2).Background(p.btn).TextColor(p.fg)
 	hoverVeil(sel.Trigger, p.hover, 8)
 	sel.Trigger.Children(func() {
-		ui.Text(c, labelOf(opts, *v)).FontSize(12).SingleLine().Grow(1)
+		ui.Text(c, pick.LabelOf(opts, *v)).FontSize(12).SingleLine().Grow(1)
 		icon(c, icChevron, 14).TextColor(p.muted)
 	})
 	sel.Popup(func(panel ui.Element) {
@@ -146,16 +147,16 @@ func optSelect[T comparable](a *app, c *ui.Context, key string, v *T, opts []opt
 		panel.Padding(4).Radius(radiusControl).Background(p.panel2).Border(1, p.line2).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.35)).Gap(2)
 		for i := range opts {
 			o := &opts[i]
-			item := sel.Item(o.val).Height(30).PaddingX(10).Radius(6).Gap(8).Disabled(o.off).AlignItems(ui.Center)
-			if o.tip != "" {
-				item.Tooltip(o.tip)
+			item := sel.Item(o.Val).Height(30).PaddingX(10).Radius(6).Gap(8).Disabled(o.Off).AlignItems(ui.Center)
+			if o.Tip != "" {
+				item.Tooltip(o.Tip)
 			}
-			if !o.off && item.Highlighted() {
+			if !o.Off && item.Highlighted() {
 				item.Background(p.accentSoft)
 			}
 			item.Children(func() {
-				ui.Text(c, o.label).FontSize(12).SingleLine().Grow(1)
-				if o.val == *v {
+				ui.Text(c, o.Label).FontSize(12).SingleLine().Grow(1)
+				if o.Val == *v {
 					icon(c, icCheck, 14).TextColor(p.accent)
 				}
 			})

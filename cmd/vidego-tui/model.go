@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"image"
 	"net/http"
 	"os"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/ast3rrr/vidego/internal/engine"
 	"github.com/ast3rrr/vidego/internal/media"
+	"github.com/ast3rrr/vidego/internal/pick"
 	"github.com/ast3rrr/vidego/internal/source"
 )
 
@@ -108,7 +108,7 @@ type model struct {
 	fetchErr  string
 
 	prov source.Provider
-	p    *picker
+	p    *pick.Picker
 	meta string // "jawed · 0:19 · youtube"
 	pic  picture
 
@@ -228,7 +228,7 @@ func (m *model) checkTools() {
 	m.tools = m.be.Check()
 	m.refreshHints()
 	if m.p != nil {
-		m.p.setFFmpeg(m.tools.FFmpeg)
+		m.p.SetFFmpeg(m.tools.FFmpeg)
 	}
 }
 
@@ -240,10 +240,10 @@ func (m *model) sections() []section {
 	out := []section{secLink}
 	if m.p != nil {
 		out = append(out, secMode)
-		if m.p.f.mode.WantsVideo() {
+		if m.p.F.Mode.WantsVideo() {
 			out = append(out, secVideo)
 		}
-		if m.p.f.mode.WantsAudio() && !m.p.ownAud {
+		if m.p.F.Mode.WantsAudio() && !m.p.OwnAud {
 			out = append(out, secAudio)
 		}
 		out = append(out, secContainer, secCodec, secMeta, secName, secFolder, secDownload)
@@ -371,7 +371,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.gotPicture(msg)
 		return m, nil
 	case jobMsg:
-		msg.j.apply(msg.st)
+		msg.j.Apply(msg.st)
 		return m, nil
 	case installProgressMsg:
 		m.installProgress(msg)
@@ -401,7 +401,7 @@ func (m *model) animating() bool {
 		return true
 	}
 	for _, j := range m.jobs {
-		if j.running() {
+		if j.Running() {
 			return true
 		}
 	}
@@ -423,7 +423,7 @@ func (m *model) fetch() tea.Cmd {
 	if url == "" || !m.tools.YTDLP || (m.probing && url == m.probeURL) {
 		return nil
 	}
-	if !m.probing && m.p != nil && (url == m.loaded || url == m.p.info.URL) {
+	if !m.probing && m.p != nil && (url == m.loaded || url == m.p.Info.URL) {
 		m.flash = "This video is already loaded."
 		return nil
 	}
@@ -494,33 +494,12 @@ func (m *model) probed(msg probeMsg) tea.Cmd {
 // load shows a probed video: choices, defaults, and the saved preferences.
 func (m *model) load(p source.Provider, info *media.Info) {
 	m.prov = p
-	meta := info.Uploader
-	if info.Duration > 0 {
-		if meta != "" {
-			meta += " · "
-		}
-		meta += fmtDuration(info.Duration)
-	}
-	if info.Source != "" {
-		if meta != "" {
-			meta += " · "
-		}
-		meta += info.Source
-	}
-	m.meta = meta
-	m.p = newPicker(info, m.tools.FFmpeg, "Press i to see how to install ffmpeg.", expandTilde(m.dir.Value()), m.opts.Prefs)
-	m.name.SetValue(m.p.name)
+	m.meta = info.Summary()
+	m.p = pick.New(info, m.tools.FFmpeg, "Press i to see how to install ffmpeg.", expandTilde(m.dir.Value()), m.opts.Prefs)
+	m.name.SetValue(m.p.Name)
 	m.syncMetaInputs()
 	m.sub = 0
 	m.flash = ""
-}
-
-func fmtDuration(d time.Duration) string {
-	s := int(d.Round(time.Second) / time.Second)
-	if h := s / 3600; h > 0 {
-		return fmt.Sprintf("%d:%02d:%02d", h, s/60%60, s%60)
-	}
-	return fmt.Sprintf("%d:%02d", s/60, s%60)
 }
 
 // paste takes pasted text: a text field gets it, and a link pasted while
@@ -547,14 +526,14 @@ func (m *model) formChanged(s section) {
 	}
 	switch s {
 	case secName:
-		m.p.name = strings.TrimSpace(m.name.Value())
-		m.p.revalidate()
+		m.p.Name = strings.TrimSpace(m.name.Value())
+		m.p.Revalidate()
 	case secFolder:
-		m.p.dir = expandTilde(m.dir.Value())
-		m.p.revalidate()
+		m.p.Dir = expandTilde(m.dir.Value())
+		m.p.Revalidate()
 	case secMeta:
 		m.readMeta()
-		m.p.revalidate()
+		m.p.Revalidate()
 	}
 }
 
@@ -563,7 +542,7 @@ func (m *model) save() {
 	if m.p == nil {
 		return
 	}
-	pr := m.p.prefs()
+	pr := m.p.Prefs()
 	if pr != m.opts.Prefs {
 		m.opts.Prefs = pr
 		if m.opts.Save != nil {
@@ -578,11 +557,11 @@ func (m *model) download() tea.Cmd {
 	switch {
 	case p == nil || !m.tools.YTDLP:
 		return nil
-	case p.planErr != "":
-		m.flash = p.planErr
+	case p.PlanErr != "":
+		m.flash = p.PlanErr
 		return nil
-	case p.needFF:
-		m.flash = p.ffWhy
+	case p.NeedFF:
+		m.flash = p.FFWhy
 		return nil
 	}
 	switch running, done := m.dup(); {
@@ -591,7 +570,7 @@ func (m *model) download() tea.Cmd {
 		return nil
 	case done:
 		m.ask = true
-		m.askMsg = "You already downloaded \"" + p.info.Title + "\" with these options in this session. Download it again?"
+		m.askMsg = "You already downloaded \"" + p.Info.Title + "\" with these options in this session. Download it again?"
 		return nil
 	}
 	return m.startDownload()
@@ -606,15 +585,15 @@ func (m *model) dup() (running, done bool) {
 	if m.p == nil {
 		return false, false
 	}
-	key := m.p.cur.Key()
+	key := m.p.Cur.Key()
 	for _, j := range m.jobs {
 		if j.key != key {
 			continue
 		}
-		if j.running() {
+		if j.Running() {
 			running = true
 		}
-		if j.phase == engine.Done {
+		if j.Phase == engine.Done {
 			done = true
 		}
 	}
@@ -624,14 +603,14 @@ func (m *model) dup() (running, done bool) {
 // startDownload submits the form's download.
 func (m *model) startDownload() tea.Cmd {
 	p := m.p
-	if err := os.MkdirAll(p.dir, 0o755); err != nil {
-		m.flash = "Couldn't use the folder " + p.dir + "."
+	if err := os.MkdirAll(p.Dir, 0o755); err != nil {
+		m.flash = "Couldn't use the folder " + p.Dir + "."
 		return nil
 	}
-	what, into := spec(p.cur)
-	j := &job{phase: engine.Queued, frac: -1, names: p.outNames, detail: "Waiting for a free slot…",
-		key: p.cur.Key(), title: p.info.Title, img: m.pic.img, what: what, into: into}
-	h, err := m.be.Submit(m.prov, p.cur, func(st engine.Status) { m.send(jobMsg{j, st}) })
+	what, into := spec(p.Cur)
+	j := &job{Row: engine.Row{Phase: engine.Queued, Frac: -1, Names: p.OutNames, Detail: "Waiting for a free slot…"},
+		key: p.Cur.Key(), title: p.Info.Title, img: m.pic.img, what: what, into: into}
+	h, err := m.be.Submit(m.prov, p.Cur, func(st engine.Status) { m.send(jobMsg{j, st}) })
 	if err != nil {
 		m.flash = err.Error()
 		return nil
@@ -646,7 +625,7 @@ func (m *model) startDownload() tea.Cmd {
 
 // cancelJob stops a running download, or removes a finished one from the list.
 func (m *model) cancelJob(j *job) {
-	if j.running() {
+	if j.Running() {
 		go j.h.Cancel() // may wait for cleanup; never in the model's goroutine
 		return
 	}
@@ -665,7 +644,7 @@ func (m *model) cancelJob(j *job) {
 func (m *model) running() int {
 	n := 0
 	for _, j := range m.jobs {
-		if j.running() {
+		if j.Running() {
 			n++
 		}
 	}
