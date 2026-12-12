@@ -110,7 +110,7 @@ The bottom-left corner lists the keys that work where you are. You can also clic
 
 In the **Metadata** section, press Space to turn **Write metadata** or the cover art on or off, and type into a tag field to edit it. On a chapter row, press `a` to add a chapter, `x` to remove the row, `r` to restore the video's chapters, and Enter to edit the row's start and title. Press Esc to stop editing.
 
-`vidego-tui` asks the terminal how it can draw pictures and shows the thumbnail in the best form it supports: kitty graphics in kitty and Ghostty, iTerm2 images in iTerm2 and WezTerm, Sixel in terminals such as foot and Windows Terminal, and colored half blocks everywhere else. To choose the form yourself, set `VIDEGO_TUI_IMAGES` to `kitty`, `iterm2`, `sixel`, `halfblocks`, or `none`.
+`vidego-tui` asks the terminal how it can draw pictures and shows the thumbnail in the best form it supports: kitty graphics in kitty, Ghostty, and Rex, iTerm2 images in iTerm2 and WezTerm, Sixel in terminals such as foot and Windows Terminal, and colored half blocks everywhere else. To choose the form yourself, set `VIDEGO_TUI_IMAGES` to `kitty`, `iterm2`, `sixel`, `halfblocks`, or `none`.
 
 ## Updates
 

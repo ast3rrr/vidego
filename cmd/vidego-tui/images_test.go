@@ -8,30 +8,31 @@ import (
 
 func TestDetectImages(t *testing.T) {
 	cases := []struct {
-		env  string
+		name string
+		env  map[string]string
 		want imageMode
 	}{
-		{"", imagesAuto},
-		{"kitty", imagesKitty},
-		{" Kitty ", imagesKitty},
-		{"sixel", imagesSixel},
-		{"iterm2", imagesITerm2},
-		{"halfblocks", imagesHalfBlocks},
-		{"none", imagesNone},
-		{"what", imagesAuto},
+		{"nothing known", map[string]string{"TERM": "xterm-256color"}, imagesAuto},
+		// kitty and Ghostty stay with Bubble Tea, which picks kitty graphics.
+		{"kitty", map[string]string{"TERM": "xterm-kitty"}, imagesAuto},
+		{"ghostty", map[string]string{"TERM_PROGRAM": "ghostty"}, imagesAuto},
+		{"rex", map[string]string{"TERM_PROGRAM": "rex"}, imagesKitty},
+		{"rex in tmux", map[string]string{"TERM_PROGRAM": "rex", "TMUX": "/tmp/t"}, imagesAuto},
+		{"rex in screen", map[string]string{"TERM_PROGRAM": "rex", "STY": "1.x"}, imagesAuto},
+		{"override kitty", map[string]string{"VIDEGO_TUI_IMAGES": " Kitty "}, imagesKitty},
+		{"override sixel", map[string]string{"VIDEGO_TUI_IMAGES": "sixel"}, imagesSixel},
+		{"override iterm2", map[string]string{"VIDEGO_TUI_IMAGES": "iterm2"}, imagesITerm2},
+		{"override blocks in rex", map[string]string{"TERM_PROGRAM": "rex", "VIDEGO_TUI_IMAGES": "halfblocks"}, imagesHalfBlocks},
+		{"override none", map[string]string{"VIDEGO_TUI_IMAGES": "none"}, imagesNone},
+		{"unknown override", map[string]string{"VIDEGO_TUI_IMAGES": "what"}, imagesAuto},
 	}
 	for _, c := range cases {
-		got := detectImages(func(k string) string {
-			if k == "VIDEGO_TUI_IMAGES" {
-				return c.env
-			}
-			return "xterm-kitty"
-		})
+		got := detectImages(func(k string) string { return c.env[k] })
 		if got != c.want {
-			t.Errorf("%q: got %v, want %v", c.env, got, c.want)
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
 		}
 		if (got.protocol() == nil) != (got == imagesAuto || got == imagesNone) {
-			t.Errorf("%v: a protocol is forced only when one is named", got)
+			t.Errorf("%s: a protocol is forced only when one is chosen", c.name)
 		}
 	}
 }
