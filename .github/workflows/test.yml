@@ -28,7 +28,18 @@ jobs:
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
       # The tests compile Linux and macOS; Windows only compiles here.
       - name: Build for Windows
-        run: GOOS=windows GOARCH=amd64 go build -o /dev/null .
+        run: GOOS=windows GOARCH=amd64 go build ./...
+      # The terminal app is built without cgo for every platform it ships on.
+      - name: Build the terminal app for every platform
+        run: |
+          for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 windows/amd64 windows/arm64; do
+            echo "vidego-tui for $target"
+            CGO_ENABLED=0 GOOS="${target%/*}" GOARCH="${target#*/}" go build -o /dev/null ./cmd/vidego-tui
+          done
+      - name: Check the install script
+        run: |
+          sh -n scripts/install-tui.sh
+          shellcheck scripts/install-tui.sh
 
   test:
     strategy:
