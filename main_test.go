@@ -1227,3 +1227,92 @@ func TestUpdateChip(t *testing.T) {
 		t.Errorf("update window opened %d times", opened)
 	}
 }
+
+// Fetching the link of the video on the page again reads nothing.
+func TestFetchSameLinkAgain(t *testing.T) {
+	fb := &fakeBackend{}
+	a, tt := newTest(t, fb)
+	fetch(t, a, tt)
+	tt.Key(0, ui.KeyEnter)
+	tt.Advance(time.Second)
+	if a.probing || len(fb.probed) != 1 {
+		t.Errorf("probed %v; probing %v", fb.probed, a.probing)
+	}
+	// Another link is fetched.
+	a.url = "https://youtu.be/other"
+	a.fetch()
+	if !a.probing {
+		t.Error("another link was not fetched")
+	}
+}
+
+// The same download as one running can't start twice; the same one done
+// asks first.
+func TestDuplicateDownload(t *testing.T) {
+	fb := &fakeBackend{}
+	a, tt := newTest(t, fb)
+	fetch(t, a, tt)
+	if err := tt.Click("Download"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if len(fb.submitted) != 1 || !a.dupRunning {
+		t.Fatalf("submitted %d, dupRunning %v", len(fb.submitted), a.dupRunning)
+	}
+	if acc, _ := tt.AccessByRole(ui.RoleButton, "Download"); !acc.Disabled {
+		t.Error("Download is enabled while the same download runs")
+	}
+	if !tt.HasText(dupRunningMsg) {
+		t.Error("no word on why Download is off")
+	}
+	a.download() // as a shortcut would
+	if len(fb.submitted) != 1 {
+		t.Fatal("the same download started twice")
+	}
+	// Other options make another download.
+	a.name = "zoo"
+	a.revalidate(false)
+	if a.dupRunning {
+		t.Error("another file name counts as the same download")
+	}
+	a.name = "Me at the zoo"
+	a.revalidate(false)
+
+	// Done: Download asks first. (The pointer leaves and comes back, as a
+	// hand's does: MyGo's tester sends no click to a button that turned on
+	// again under a pointer that never moved.)
+	fb.updates[0](engine.Status{Phase: engine.Done, Fraction: 1, Outputs: []string{"/tmp/dl/Me at the zoo.mp4"}})
+	(<-fb.q)()
+	tt.Move(10, 300)
+	tt.Advance(time.Second)
+	if a.dupRunning {
+		t.Fatal("a finished download still disables Download")
+	}
+	if err := tt.Click("Download"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if !a.askAgain || !tt.HasText("Download again?") || len(fb.submitted) != 1 {
+		t.Fatalf("askAgain %v, submitted %d", a.askAgain, len(fb.submitted))
+	}
+	if err := tt.Click("Cancel"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if a.askAgain || len(fb.submitted) != 1 {
+		t.Fatalf("Cancel: askAgain %v, submitted %d", a.askAgain, len(fb.submitted))
+	}
+	tt.Move(10, 300)
+	tt.Advance(time.Second)
+	if err := tt.Click("Download"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if err := tt.Click("Download Again"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if len(fb.submitted) != 2 {
+		t.Errorf("Download Again: submitted %d", len(fb.submitted))
+	}
+}

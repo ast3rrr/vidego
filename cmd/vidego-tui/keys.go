@@ -175,6 +175,16 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 	if k == "ctrl+c" {
 		return m.quit()
 	}
+	if m.ask {
+		switch k {
+		case "enter", "y", "Y":
+			m.ask = false
+			return m.startDownload()
+		case "esc", "n", "N", "q":
+			m.ask = false
+		}
+		return nil
+	}
 	if m.help {
 		m.help = false
 		return m.refocus()
@@ -191,6 +201,9 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 		if m.probing {
 			m.cancelProbe()
 			return nil
+		}
+		if m.focus == secJobs {
+			return m.setFocus(m.back)
 		}
 		// Back to the link, to paste another.
 		return m.setFocus(secLink)
@@ -219,6 +232,8 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 	case "?":
 		m.help = true
 		return m.refocus()
+	case "d":
+		return m.toggleDrawer()
 	case "i":
 		if m.tools.FFmpeg {
 			m.flash = "ffmpeg is installed."
@@ -310,14 +325,27 @@ func (m *model) chipKey(k string) tea.Cmd {
 func (m *model) jobKey(k string) {
 	switch k {
 	case "up", "k":
-		m.jobSel = max(m.jobSel-1, 0)
+		m.moveSel(-1)
 	case "down", "j":
-		m.jobSel = min(m.jobSel+1, len(m.jobs)-1)
+		m.moveSel(1)
 	case "x", "c", "delete", "backspace":
-		if m.jobSel < len(m.jobs) {
-			m.cancelJob(m.jobs[m.jobSel])
+		if j := m.selected(); j != nil {
+			m.cancelJob(j)
 		}
 	}
+}
+
+// toggleDrawer takes the keyboard to the downloads, or back from them.
+func (m *model) toggleDrawer() tea.Cmd {
+	if m.focus == secJobs {
+		return m.setFocus(m.back)
+	}
+	if len(m.jobs) == 0 {
+		m.flash = "No downloads yet."
+		return nil
+	}
+	m.back = m.focus
+	return m.setFocus(secJobs)
 }
 
 // click handles a mouse click on the body.
@@ -327,6 +355,15 @@ func (m *model) click(ms tea.Mouse) tea.Cmd {
 	}
 	x, y := ms.X, ms.Y-m.bodyTop+m.scroll
 	if ms.Y < m.bodyTop || ms.Y >= m.bodyTop+m.bodyH {
+		return nil
+	}
+	if m.drawerOpen() || m.drawerX > 0 && x >= m.drawerX {
+		for i := len(m.dhits) - 1; i >= 0; i-- {
+			h := m.dhits[i]
+			if x >= h.x0 && x < h.x1 && ms.Y-m.bodyTop >= h.y0 && ms.Y-m.bodyTop < h.y1 {
+				return h.act()
+			}
+		}
 		return nil
 	}
 	for i := len(m.hits) - 1; i >= 0; i-- {
@@ -367,7 +404,8 @@ Tab / Shift+Tab    next / previous section
 Enter              fetch the link; anywhere else, download
                    (in a chapter row: edit it)
 Esc                cancel a fetch; anywhere else, back to the link
-x                  cancel a download, or remove a finished one
+d                  show the downloads, or go back from them
+x                  in the downloads: cancel one, or remove a finished one
 Space              in Metadata: switch writing on or off, or the cover
 a  x  r            on a chapter row: add one, remove it, reset to the video's
 Esc                leave a chapter's text (Tab goes from start to title)
