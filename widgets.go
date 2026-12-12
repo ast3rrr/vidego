@@ -69,6 +69,16 @@ func (a *app) iconButton(c *ui.Context, glyph, label, tip string, size float32, 
 	b.Children(func() { icon(c, glyph, 16) })
 }
 
+// iconClick is iconButton for a view that must not allocate a function per
+// frame: it reports the click instead of calling one.
+func (a *app) iconClick(c *ui.Context, glyph, label, tip string, size float32) bool {
+	p := a.p
+	b := ui.ButtonBase(c).Size(size, size).Radius(8).Label(label).Tooltip(tip).TextColor(p.dim).Shrink(0)
+	hoverVeil(b, p.hover, 8)
+	b.Children(func() { icon(c, glyph, 16) })
+	return b.Clicked()
+}
+
 // pill is a small read-only status chip of the top bar.
 func (a *app) pill(c *ui.Context, text, glyph string, col ui.Color, border ui.Color, tip string) {
 	p := a.p

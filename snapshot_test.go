@@ -196,6 +196,9 @@ func TestSnapshot(t *testing.T) {
 	tt4.Advance(time.Second)
 	save(tt4, "9b-light-panel")
 
+	// Metadata: the section on, dark and light, wide and narrow.
+	metaSnaps(t, save)
+
 	// Minimum size.
 	a5, tt5 := snapTest(t, &fakeBackend{}, 820, 560)
 	save(tt5, "10a-narrow-idle")
@@ -219,4 +222,45 @@ func saveSnap(t *testing.T, tt *ui.Tester, name string) {
 	if err := png.Encode(f, tt.Image()); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// metaSnaps shows the Metadata section with everything it holds: a video
+// with chapters and a year, and the same with a container that drops some.
+func metaSnaps(t *testing.T, save func(*ui.Tester, string)) {
+	t.Helper()
+	in := testInfo()
+	in.UploadDate = "20050424"
+	in.Cover = "https://example.invalid/cover.jpg"
+	in.Chapters = []media.Chapter{{Start: 0, Title: "Intro"}, {Start: 5 * time.Second, Title: "The cool thing"}, {Start: 17 * time.Second, Title: "End"}}
+	a, tt := snapTest(t, &fakeBackend{info: in}, 1040, 1180)
+	fetch(t, a, tt)
+	tt.Click("Write metadata")
+	tt.Advance(time.Second)
+	save(tt, "11a-meta-dark")
+	tt.SetDark(false)
+	tt.Advance(time.Second)
+	save(tt, "11b-meta-light")
+	tt.SetDark(true)
+	tt.Click("Audio only")
+	tt.Advance(time.Second)
+	tt.Click(media.M4A.Label())
+	tt.Click(media.WAV.Label())
+	a.f.acodec = media.PCM // WAV holds PCM, which the page's other check wants
+	a.revalidate(false)
+	tt.Advance(time.Second)
+	save(tt, "11c-meta-wav")
+	tt.Click("Year tag")
+	tt.Type("x")
+	tt.Advance(time.Second)
+	save(tt, "11d-meta-error")
+
+	an, ttn := snapTest(t, &fakeBackend{info: in}, 820, 1500)
+	fetch(t, an, ttn)
+	ttn.Click("Write metadata")
+	ttn.Advance(time.Second)
+	save(ttn, "11e-meta-narrow")
+
+	af, ttf := snapTest(t, &fakeBackend{info: testInfo(), missing: []string{"ffmpeg"}}, 1040, 900)
+	fetch(t, af, ttf)
+	save(ttf, "11f-meta-no-ffmpeg")
 }

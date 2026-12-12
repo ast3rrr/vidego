@@ -202,6 +202,7 @@ func (a *app) mainColumn(c *ui.Context, compact bool) {
 						a.streamSection(c)
 						a.qualitySections(c)
 						a.outputSection(c)
+						a.tagsSection(c, compact)
 					})
 				})
 				a.footer(c, pad, compact)

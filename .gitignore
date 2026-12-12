@@ -3,3 +3,7 @@
 mygo_windows_*.syso
 /vidego
 /vidego.exe
+/vidego-tui
+/vidego-tui.exe
+/cmd/vidego-tui/vidego-tui
+/cmd/vidego-tui/vidego-tui.exe

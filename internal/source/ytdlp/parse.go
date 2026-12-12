@@ -19,7 +19,18 @@ type rawInfo struct {
 	Uploader   string  `json:"uploader"`
 	Channel    string  `json:"channel"`
 	Duration   float64 `json:"duration"`
-	Formats    []struct {
+	Artist     string  `json:"artist"`
+	Album      string  `json:"album"`
+	Track      string  `json:"track"`
+	Genre      string  `json:"genre"`
+	// A year yt-dlp reads as a number, though it is an integer.
+	ReleaseYear float64 `json:"release_year"`
+	UploadDate  string  `json:"upload_date"`
+	Chapters    []struct {
+		Start float64 `json:"start_time"`
+		Title string  `json:"title"`
+	} `json:"chapters"`
+	Formats []struct {
 		FormatID   string  `json:"format_id"`
 		Ext        string  `json:"ext"`
 		VCodec     string  `json:"vcodec"`
@@ -38,8 +49,10 @@ type rawInfo struct {
 		Language   string  `json:"language"`
 	} `json:"formats"`
 	Thumbnails []struct {
-		URL   string `json:"url"`
-		Width int    `json:"width"`
+		URL        string `json:"url"`
+		Width      int    `json:"width"`
+		Height     int    `json:"height"`
+		Preference *int   `json:"preference"`
 	} `json:"thumbnails"`
 }
 
@@ -55,7 +68,9 @@ func parseInfo(raw []byte) (*media.Info, error) {
 	in := &media.Info{
 		Source: "youtube", ID: r.ID, URL: r.WebpageURL, Title: r.Title,
 		Uploader: r.Uploader, Raw: raw,
-		Duration: time.Duration(math.Round(r.Duration * float64(time.Second))),
+		Artist: r.Artist, Album: r.Album, Track: r.Track, Genre: r.Genre,
+		ReleaseYear: int(r.ReleaseYear),
+		Duration:    time.Duration(math.Round(r.Duration * float64(time.Second))),
 	}
 	if in.Uploader == "" {
 		in.Uploader = r.Channel
@@ -88,11 +103,27 @@ func parseInfo(raw []byte) (*media.Info, error) {
 		}
 		in.Formats = append(in.Formats, mf)
 	}
+	if len(r.UploadDate) == 8 && strings.Trim(r.UploadDate, "0123456789") == "" {
+		in.UploadDate = r.UploadDate
+	}
+	last := time.Duration(-1)
+	for _, c := range r.Chapters {
+		start := time.Duration(math.Round(c.Start*1000)) * time.Millisecond
+		if start <= last { // out of order or twice: not usable as chapters
+			continue
+		}
+		last = start
+		in.Chapters = append(in.Chapters, media.Chapter{Start: start, Title: strings.TrimSpace(c.Title)})
+	}
+	in.Cover = pickCover(r)
 	in.Thumbnail = pickThumb(r.ID, func(yield func(string, int)) {
 		for _, t := range r.Thumbnails {
 			yield(t.URL, t.Width)
 		}
 	})
+	if in.Cover == "" {
+		in.Cover = in.Thumbnail // always a JPEG
+	}
 	return in, nil
 }
 
@@ -109,6 +140,31 @@ func pickThumb(id string, each func(func(string, int))) string {
 	})
 	if best == "" {
 		return "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg"
+	}
+	return best
+}
+
+// pickCover chooses the picture to embed as cover art: of the JPEG ones,
+// the one yt-dlp ranks best (it lists the largest last), then the largest
+// of equals. A JPEG is the one form every container that takes a cover
+// accepts as it is. Where the video has none the thumbnail will do.
+func pickCover(r rawInfo) string {
+	best, bestPref, bestArea := "", math.MinInt, -1
+	for _, t := range r.Thumbnails {
+		pu, err := url.Parse(t.URL)
+		if err != nil || (pu.Scheme != "https" && pu.Scheme != "http") {
+			continue
+		}
+		if ext := strings.ToLower(path.Ext(pu.Path)); ext != ".jpg" && ext != ".jpeg" {
+			continue
+		}
+		pref := math.MinInt
+		if t.Preference != nil {
+			pref = *t.Preference
+		}
+		if area := t.Width * t.Height; pref > bestPref || pref == bestPref && area > bestArea {
+			best, bestPref, bestArea = t.URL, pref, area
+		}
 	}
 	return best
 }

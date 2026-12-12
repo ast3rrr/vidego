@@ -70,7 +70,7 @@ func (j *Job) execute() Status {
 	if err != nil {
 		return j.fail(err)
 	}
-	outs, err := j.process(files, &parts)
+	outs, err := j.process(work, files, &parts)
 	if err != nil {
 		return j.fail(err)
 	}
@@ -154,6 +154,14 @@ func (j *Job) download(work string) (map[string]string, error) {
 				paths[i] = p
 			}()
 		}
+		if j.wantsCover() {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				// A cover that can't be had is no reason to fail the download.
+				j.cover = j.e.fetchCover(dctx, []string{j.req.Info.Cover, j.req.Info.Thumbnail}, work)
+			}()
+		}
 		wg.Wait()
 		return firstErr
 	}, func() Status {
@@ -187,7 +195,7 @@ func (j *Job) download(work string) (map[string]string, error) {
 
 // process writes every output to a hidden part file, then publishes them
 // all, so a cancel never leaves some outputs behind.
-func (j *Job) process(files map[string]string, parts *[]string) ([]string, error) {
+func (j *Job) process(work string, files map[string]string, parts *[]string) ([]string, error) {
 	outs := j.plan.Outputs
 	n := len(outs)
 	var finished atomic.Int32
@@ -206,7 +214,7 @@ func (j *Job) process(files map[string]string, parts *[]string) ([]string, error
 	err := j.watch(func() error {
 		for k, o := range outs {
 			cur.Store(0)
-			p, err := j.writePart(o, files, onTime, parts)
+			p, err := j.writePart(o, work, files, onTime, parts)
 			if err != nil {
 				return err
 			}
@@ -243,7 +251,7 @@ func (j *Job) processFraction(k int, f float64, n int) float64 {
 }
 
 // writePart produces o in a hidden file next to its final path.
-func (j *Job) writePart(o media.Output, files map[string]string, onTime func(time.Duration), parts *[]string) (string, error) {
+func (j *Job) writePart(o media.Output, work string, files map[string]string, onTime func(time.Duration), parts *[]string) (string, error) {
 	dir := filepath.Dir(o.Path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", fmt.Errorf("Couldn't create the folder: %v", err)
@@ -276,7 +284,13 @@ func (j *Job) writePart(o media.Output, files map[string]string, onTime func(tim
 	if err != nil {
 		return "", err
 	}
-	args, err := buildArgs(o, files, j.req.Info, encs, part)
+	x := extras{cover: j.cover}
+	if o.Meta != nil {
+		if x.metaFile, err = writeMetaFile(work, o.Meta, j.req.Info.Duration); err != nil {
+			return "", fmt.Errorf("Couldn't write the tags: %v", err)
+		}
+	}
+	args, err := buildArgs(o, files, j.req.Info, encs, part, x)
 	if err != nil {
 		return "", err
 	}
@@ -284,6 +298,16 @@ func (j *Job) writePart(o media.Output, files map[string]string, onTime func(tim
 		return "", err
 	}
 	return part, nil
+}
+
+// wantsCover reports whether any output embeds the video's picture.
+func (j *Job) wantsCover() bool {
+	for _, o := range j.plan.Outputs {
+		if o.Meta != nil && o.Meta.Cover {
+			return true
+		}
+	}
+	return false
 }
 
 // fastPath reports whether o is the downloaded file as it is

@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/ast3rrr/vidego/internal/core"
 	"github.com/ast3rrr/vidego/internal/engine"
 )
 
@@ -16,7 +17,7 @@ func TestRealSnapshot(t *testing.T) {
 	if os.Getenv("VIDEGO_NET") == "" || os.Getenv("VIDEGO_SNAP") == "" {
 		t.Skip("set VIDEGO_NET=1 and VIDEGO_SNAP")
 	}
-	be := newRealBackend("", "")
+	be := core.New(core.Options{})
 	defer be.Close()
 	q := make(chan func(), 256)
 	a := newApp(be, appOptions{Dir: t.TempDir()})
