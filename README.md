@@ -1,6 +1,6 @@
 # Vidego
 
-Vidego is a desktop app that downloads YouTube videos on macOS, Windows, and Linux. Paste a link, look at the thumbnail and title, and pick what to save. You can save video and audio in one file, as two separate files, or one stream alone, in the quality, container, and codec you choose.
+Vidego is a desktop app that downloads YouTube videos on macOS, Windows, and Linux. Paste a link, look at the thumbnail and title, and pick what to save. You can save video and audio in one file, as two separate files, or one stream alone, in the quality, container, and codec you choose. You can also write tags, chapters, and cover art into the file.
 
 The app is drawn on the GPU with the [MyGo](https://github.com/egoist/mygo) native UI and uses no webview. The macOS disk image is 11 MB and holds the Apple silicon and Intel builds. The Linux packages are 7 MB each. Vidego has a light theme and a dark theme. The button at the right of the top bar switches between them.
 
@@ -40,11 +40,33 @@ Without ffmpeg, Vidego saves each stream in the form YouTube serves it. The opti
 2. Click **Fetch**, or press Cmd+Enter on macOS or Shift+Enter on Windows and Linux.
 3. Under **Stream**, choose **Video + Audio**, **Separate files**, **Video only**, or **Audio only**.
 4. Pick the video quality, the audio quality, and under **Output** the container and the codecs. **Original (no re-encode)** keeps the stream as YouTube serves it.
-5. Check the file name and the folder at the bottom, then click **Download**.
+5. To write tags into the file, turn on **Write metadata**. See [Write tags, chapters, and cover art](#write-tags-chapters-and-cover-art).
+6. Check the file name and the folder at the bottom, then click **Download**.
 
 Vidego downloads the video and audio streams at the same time. Then ffmpeg joins them, or re-encodes them if you chose a codec. On macOS, H.264 and H.265 encode with VideoToolbox, the Mac's hardware encoder. If a stream is already in the form you asked for, Vidego moves it into place and skips ffmpeg. Two downloads run at once, and later ones wait in the downloads panel.
 
 Press Esc to cancel a fetch. Press Cmd+L on macOS or Ctrl+L on Windows and Linux to select the link field.
+
+## Write tags, chapters, and cover art
+
+Turn on **Write metadata** under **Output** to edit the tags before you download. Vidego fills them in from the video: the title, the channel as the artist, the upload year, the link as the comment, and the video's chapters. For a YouTube Music track, it uses the song's title, artist, album, and release year instead. Vidego remembers whether the switch is on.
+
+The section shows only the fields that the chosen container can hold, and a note names what the container drops. Each container keeps the following:
+
+| Container | Tags | Chapters | Cover art |
+|---|---|---|---|
+| MP4, MKV, M4A, MP3 | All | Yes | Yes |
+| WebM | All | Yes | No |
+| Opus, OGG | All | Yes, in whole seconds | No |
+| MOV | All but album artist and track | Yes | No |
+| FLAC | All | No | Yes |
+| WAV | All but album artist | No | No |
+
+"All" means title, artist, album, album artist, genre, year, track, and comment. The test `TestMetaRoundTrip` in `internal/engine` writes every field into each container with ffmpeg and reads it back with ffprobe, and this table follows its result.
+
+Chapter starts take a time such as `1:05` or `1:02:03`. Year takes `2024` or `2024-05-17`, and track takes `3` or `3/12`. The cover is the video's thumbnail. If Vidego can't download the thumbnail, it saves the file without a cover.
+
+Writing tags needs ffmpeg, which copies the streams into a new file without re-encoding them.
 
 ## Updates
 
@@ -76,11 +98,11 @@ VIDEGO_NET=1 VIDEGO_SNAP=/some/dir go test -run Snapshot .   # writes PNGs of th
 | `internal/media` | The model, with no site in it: formats, codecs, containers, what each container can hold, and the plan that turns a request into files. |
 | `internal/source` | The `Provider` interface and the `Registry`. To support another site, add a provider. |
 | `internal/source/ytdlp` | The YouTube provider. It reads a video's info once with `yt-dlp -J`, and each stream download reuses that info through `--load-info-json`. |
-| `internal/engine` | Download jobs: concurrent stream downloads, the ffmpeg mux or encode, progress reports at most 8 times a second, cancellation, temporary files, and name clashes. |
+| `internal/engine` | Download jobs: concurrent stream downloads, the ffmpeg mux or encode, tags, chapters, and cover art, progress reports at most 8 times a second, cancellation, temporary files, and name clashes. |
 | `internal/tools` | Finds `yt-dlp`, `ffmpeg`, and a JavaScript runtime, and builds the install commands for this computer. |
 | `internal/install` | Downloads yt-dlp, QuickJS, and ffmpeg into the data folder, checks each download, and updates yt-dlp daily. |
 | `internal/proc` | Starts the helper programs. Cancel kills the whole process group, and Windows shows no console window. |
-| `*.go` in the root | The UI. `view.go` is the page, `setup.go` is the setup screen, and `theme.go`, `widgets.go`, `icons.go`, and `logo.go` draw the look. `state.go` holds the state and actions, `backend.go` connects the UI to the packages above, and `prefs.go` saves the settings. |
+| `*.go` in the root | The UI. `view.go` is the page, `tags.go` is the metadata section, `setup.go` is the setup screen, and `theme.go`, `widgets.go`, `icons.go`, and `logo.go` draw the look. `state.go` holds the state and actions, `backend.go` connects the UI to the packages above, and `prefs.go` saves the settings. |
 | `assets/logo` | `mark.svg`, the logo that the app draws, and `icon.svg`, the app icon. |
 | `assets/fonts` | JetBrains Mono Nerd Font, cut down to its text characters and the icons in `icons.go`. |
 
