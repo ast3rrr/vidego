@@ -133,6 +133,7 @@ type model struct {
 	secY    map[section][2]int
 	bodyTop int // the screen row the body starts at
 	bodyH   int
+	spot    imgSpot // where the body leaves room for the picture
 }
 
 func newModel(be backend, o options) *model {
@@ -177,6 +178,9 @@ func (m *model) setDark(dark bool) {
 // a link came with the command, the fetch.
 func (m *model) Init() tea.Cmd {
 	cmds := []tea.Cmd{tea.RequestBackgroundColor}
+	if m.pic.mode != imagesNone {
+		cmds = append(cmds, tea.RequestImageSupport) // the cell size, which shapes the picture's box
+	}
 	if m.opts.Updates != nil {
 		cmds = append(cmds, func() tea.Msg {
 			if tag := m.opts.Updates(); tag != "" {
@@ -294,7 +298,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
-		return m, m.syncPicture()
+		return m, nil
+	case tea.ImageSupportMsg:
+		m.pic.cellW, m.pic.cellH = msg.CellWidth, msg.CellHeight
+		return m, nil
 	case tea.BackgroundColorMsg:
 		m.setDark(msg.IsDark())
 		return m, nil
@@ -315,11 +322,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case probeMsg:
 		return m, m.probed(msg)
 	case thumbMsg:
-		return m, m.gotPicture(msg)
-	case pictureSentMsg:
-		if msg.id == m.pic.id {
-			m.pic.ready = true
-		}
+		m.gotPicture(msg)
 		return m, nil
 	case jobMsg:
 		msg.j.apply(msg.st)
@@ -422,7 +425,8 @@ func (m *model) probed(msg probeMsg) tea.Cmd {
 		return nil
 	}
 	m.load(msg.prov, msg.info)
-	cmds := []tea.Cmd{m.setFocus(secDownload), m.dropPicture()}
+	m.pic.img = nil
+	cmds := []tea.Cmd{m.setFocus(secDownload)}
 	if u := msg.info.Thumbnail; u != "" && m.pic.mode != imagesNone {
 		m.pic.seq++
 		seq, hc := m.pic.seq, m.opts.HTTP
@@ -586,7 +590,7 @@ func (m *model) exit() tea.Cmd {
 	if m.set.cancel != nil {
 		m.set.cancel()
 	}
-	return tea.Sequence(m.dropPicture(), tea.Quit)
+	return tea.Quit
 }
 
 // tilde writes a folder with the home folder as ~.

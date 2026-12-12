@@ -887,51 +887,49 @@ func withThumb(t *testing.T, mode imageMode) *harness {
 	return h
 }
 
-func TestThumbnailKitty(t *testing.T) {
-	h := withThumb(t, imagesKitty)
-	var sent string
-	for _, r := range h.raws {
-		if strings.Contains(r, "\x1b_G") {
-			sent = r
-		}
+func TestThumbnailImage(t *testing.T) {
+	h := withThumb(t, imagesAuto)
+	v := h.m.View()
+	if len(v.Images) != 1 {
+		t.Fatalf("%d images in the view, want 1", len(v.Images))
 	}
-	if sent == "" || !strings.Contains(sent, "U=1") || !strings.Contains(sent, "q=2") {
-		t.Fatalf("the picture was not sent to the terminal: %q", sent)
-	}
-	scr := h.m.render()
-	if n := strings.Count(scr, "\U0010EEEE"); n != h.m.pic.sentCols*h.m.pic.sentRows {
-		t.Errorf("%d placeholders, want %dx%d", n, h.m.pic.sentCols, h.m.pic.sentRows)
-	}
-	// A resize sends the picture again for the new box and deletes the old one.
-	old := h.m.pic.id
-	h.raws = nil
-	h.deliver(tea.WindowSizeMsg{Width: 70, Height: 30})
-	if h.m.pic.id == old || len(h.raws) == 0 || !strings.Contains(strings.Join(h.raws, ""), "d=I") {
-		t.Errorf("resize: id %d -> %d, raws %q", old, h.m.pic.id, h.raws)
-	}
-	// Loading another video frees the old picture.
-	h.raws = nil
-	h.m.url.SetValue("y")
-	h.run(h.m.fetch())
-	if !strings.Contains(strings.Join(h.raws, ""), "d=I") {
-		t.Errorf("the old picture stays in the terminal: %q", h.raws)
-	}
-}
-
-func TestThumbnailHalfBlocks(t *testing.T) {
-	h := withThumb(t, imagesHalfBlocks)
-	for _, r := range h.raws {
-		if strings.Contains(r, "\x1b_G") {
-			t.Errorf("half blocks sent graphics: %q", r)
-		}
-	}
-	scr := h.m.render()
-	if !strings.Contains(scr, "▀") || !strings.Contains(scr, "\x1b[38;2;") {
-		t.Errorf("no half blocks:\n%s", scr)
-	}
+	img := v.Images[0]
 	cols, rows, _ := h.m.thumbBox()
-	if n := strings.Count(ansi.Strip(scr), "▀"); n != cols*rows {
-		t.Errorf("%d half blocks, want %dx%d", n, cols, rows)
+	if img.Width != cols || img.Height != rows || img.Image != h.m.pic.img {
+		t.Errorf("image box %dx%d, want %dx%d", img.Width, img.Height, cols, rows)
+	}
+	// The box sits on the blank cells the body leaves for it.
+	lines := strings.Split(ansi.Strip(h.m.render()), "\n")
+	if img.Y < 0 || img.Y+rows > len(lines) || strings.TrimSpace(ansi.Cut(lines[img.Y], img.X, img.X+cols)) != "" {
+		t.Errorf("the image at %d,%d covers text", img.X, img.Y)
+	}
+	if img.Clip == nil || img.Clip.Min.Y != h.m.bodyTop || img.Clip.Max.Y != h.m.bodyTop+h.m.bodyH {
+		t.Errorf("clip %v, want the body's rows", img.Clip)
+	}
+	// Scrolling moves it with the text, in a window too short for the page.
+	h.deliver(tea.WindowSizeMsg{Width: 100, Height: 20})
+	h.m.follow = false
+	h.m.scroll = 0
+	y := h.m.View().Images[0].Y
+	h.m.scroll = 2
+	if v := h.m.View(); len(v.Images) != 1 || v.Images[0].Y != y-2 || h.m.scroll != 2 {
+		t.Errorf("scrolled image at row %d, want %d (scroll %d)", v.Images[0].Y, y-2, h.m.scroll)
+	}
+	// Square cells reshape the box.
+	h.deliver(tea.ImageSupportMsg{Protocol: tea.ImageProtocolKitty, CellWidth: 10, CellHeight: 10})
+	if c, r, _ := h.m.thumbBox(); float64(c)/float64(r) > float64(cols)/float64(rows)*0.75 {
+		t.Errorf("square cells: box %dx%d, was %dx%d", c, r, cols, rows)
+	}
+	// The help screen hides it.
+	h.m.help = true
+	if v := h.m.View(); len(v.Images) != 0 {
+		t.Error("the picture shows over the help")
+	}
+	h.m.help = false
+	// Loading another video drops it until the new one comes.
+	h.m.pic.img = nil
+	if v := h.m.View(); len(v.Images) != 0 {
+		t.Error("an old picture stays")
 	}
 }
 
@@ -946,11 +944,14 @@ func TestThumbnailNone(t *testing.T) {
 	if h.m.pic.img != nil {
 		t.Error("a picture was fetched")
 	}
+	if v := h.m.View(); len(v.Images) != 0 {
+		t.Error("a picture is in the view")
+	}
 	h.wantScreen("No picture")
 }
 
 func TestThumbnailStackedWhenNarrow(t *testing.T) {
-	h := withThumb(t, imagesHalfBlocks)
+	h := withThumb(t, imagesAuto)
 	h.deliver(tea.WindowSizeMsg{Width: 50, Height: 40})
 	if _, _, stacked := h.m.thumbBox(); !stacked {
 		t.Error("a 50 column terminal should stack the picture above the text")

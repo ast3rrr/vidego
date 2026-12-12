@@ -9,6 +9,8 @@ import (
 	"github.com/egoist/mygo/plugins/updater"
 	"github.com/egoist/mygo/plugins/updater/native"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/ast3rrr/vidego/internal/core"
 )
 
 func main() {
@@ -16,11 +18,10 @@ func main() {
 	// "updates" in mygo.json): a check 10 s after launch and then daily,
 	// with a native window that shows the notes and installs.
 	mygo.Use(native.Plugin)
-	var be *realBackend
+	var be *core.Backend
 	mygo.App.WhenReady(func() {
-		res, _ := mygo.App.Path(mygo.PathResources)
 		data, _ := mygo.App.Path(mygo.PathUserData)
-		be = newRealBackend(res, data)
+		be = core.New(core.Options{Data: data, Prune: true, Logf: log.Printf})
 		opts := appOptions{}
 		var prefsPath string
 		if d, err := mygo.App.Path(mygo.PathDownloads); err == nil {

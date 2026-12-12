@@ -11,16 +11,20 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/ast3rrr/vidego/internal/core"
 	"github.com/ast3rrr/vidego/internal/engine"
 	"github.com/ast3rrr/vidego/internal/media"
 	"github.com/ast3rrr/vidego/internal/source"
 )
 
-// jobHandle is what the app needs of a running download.
-type jobHandle interface {
-	Cancel()
-	ID() int
-}
+// The types the backend speaks in are the core package's, which the
+// desktop app and the terminal UI share.
+type (
+	jobHandle     = core.Job
+	installHint   = core.Hint
+	setupProgress = core.Progress
+	toolset       = core.Tools
+)
 
 // backend is everything the app needs from the outside world, so tests run
 // without a network, yt-dlp or ffmpeg.
@@ -46,37 +50,6 @@ type backend interface {
 	// progress is called from other goroutines; canceling ctx stops it and
 	// leaves nothing half-installed.
 	Install(ctx context.Context, ffmpeg bool, progress func(setupProgress)) error
-}
-
-// installHint is one way to install the tools, for the setup screen.
-type installHint struct {
-	Manager string // as the user knows it: "Homebrew", "apt", "winget", "pipx"…
-	Command string // one line to paste in a terminal
-	Note    string // short caveat, "" for none, e.g. "Debian's package can lag behind YouTube; pipx stays current."
-}
-
-// setupProgress is how far Install has come.
-type setupProgress struct {
-	Step  string // "Downloading yt-dlp", "Verifying", "Downloading ffmpeg"…
-	Done  int64  // bytes of this step
-	Total int64  // 0 when unknown
-}
-
-// toolset is what the backend found. Nothing ships with the app: yt-dlp is
-// required (the setup screen shows until there is one) and ffmpeg optional
-// (without it, the options that need it are disabled). Either is the
-// user's own, or one the app installed into its data folder (Managed).
-type toolset struct {
-	YTDLP         bool   // a yt-dlp is ready
-	YTDLPVersion  string // e.g. "2026.12.06"
-	YTDLPManaged  bool   // installed (and kept updated) by the app
-	FFmpeg        bool
-	FFmpegManaged bool
-	// JS is the JavaScript runtime yt-dlp uses for YouTube's challenges:
-	// "deno", "node" or "bun" when the system has one, "" when it runs
-	// without (falling back to QuickJS, which Install sets up beside a
-	// managed yt-dlp, when it must).
-	JS string
 }
 
 var (

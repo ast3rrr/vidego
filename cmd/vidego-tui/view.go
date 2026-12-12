@@ -24,7 +24,12 @@ var spinner = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "
 type canvas struct {
 	lines []string
 	hits  []hit
+	img   imgSpot
 }
+
+// imgSpot is the box the picture covers: x, y in cells from the body's
+// first line, w×h cells. w is 0 when there is no picture.
+type imgSpot struct{ x, y, w, h int }
 
 // add appends lines and returns the index of the first.
 func (c *canvas) add(lines ...string) int {
@@ -43,6 +48,9 @@ type block struct {
 // View draws the screen. It also records what it laid out, for the mouse.
 func (m *model) View() tea.View {
 	v := tea.NewView(m.render())
+	if img, ok := m.placeImage(m.spot); ok {
+		v.Images = []tea.Image{img}
+	}
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
 	v.WindowTitle = "Vidego"
@@ -67,6 +75,7 @@ func (m *model) render() string {
 	}
 	m.bodyTop, m.bodyH = len(head), max(m.h-len(head)-len(foot), 1)
 	m.hits = c.hits
+	m.spot = c.img
 
 	// Scroll to keep the focused section in view, unless the wheel moved it.
 	maxScroll := max(len(c.lines)-m.bodyH, 0)
@@ -404,8 +413,14 @@ func (m *model) previewBody(c *canvas) {
 	p := m.pal
 	pk := m.p
 	cols, rows, stacked := m.thumbBox()
-	pic := m.pictureLines(cols, rows)
-	if pic == nil {
+	var pic []string
+	if m.showing() {
+		// The picture is drawn over these cells.
+		pic = make([]string, rows)
+		for i := range pic {
+			pic[i] = strings.Repeat(" ", cols)
+		}
+	} else {
 		word := "Loading…"
 		if m.pic.img == nil && (m.pic.mode == imagesNone || pk.info.Thumbnail == "") {
 			word = "No picture"
@@ -446,6 +461,9 @@ func (m *model) previewBody(c *canvas) {
 	}
 
 	c.add("")
+	if m.showing() {
+		c.img = imgSpot{x: 2, y: len(c.lines), w: cols, h: rows}
+	}
 	if stacked {
 		for _, l := range pic {
 			c.add("  " + l)

@@ -18,6 +18,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/term"
+
+	"github.com/ast3rrr/vidego/internal/core"
 )
 
 // version is set at build time: -ldflags "-X main.version=1.2.3".
@@ -92,7 +94,7 @@ func runUI(url string, stderr io.Writer) int {
 	if exe, err := os.Executable(); err == nil && runtime.GOOS == "windows" {
 		removeOld(exe) // left by the last update
 	}
-	be := newLiveBackend(data)
+	be := core.New(core.Options{Data: data})
 	defer be.Close()
 
 	dir := downloadsDir()
@@ -117,7 +119,11 @@ func runUI(url string, stderr io.Writer) int {
 		}
 	}
 	m := newModel(be, o)
-	p := tea.NewProgram(m)
+	var popts []tea.ProgramOption
+	if po := o.Images.protocol(); po != nil {
+		popts = append(popts, po)
+	}
+	p := tea.NewProgram(m, popts...)
 	m.send = p.Send
 	if _, err := p.Run(); err != nil {
 		if errors.Is(err, tea.ErrInterrupted) {
