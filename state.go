@@ -122,6 +122,7 @@ type job struct {
 	word   string  // the finished state in a word: "Done", "Failed", "Canceled"
 	detail string  // "12.3 / 45.1 MB · 3.4 MB/s", "Processing…", or the error
 	first  string  // first output, once done
+	key    string  // the request's media.Request.Key
 }
 
 func (j *job) apply(st engine.Status) {
@@ -243,8 +244,9 @@ type app struct {
 	panelShown bool
 	panelAt    time.Time
 
-	// Fetching.
+	// Fetching. loaded is the link the shown video was fetched from.
 	url       string
+	loaded    string
 	probing   bool
 	probeSeq  int
 	probeURL  string
@@ -301,6 +303,12 @@ type app struct {
 
 	jobs    []*job // newest first
 	jobList ui.ListState
+
+	// The same download as the form's: one still running disables Download;
+	// one finished asks first (askAgain opens the alert).
+	dupRunning bool
+	askAgain   bool
+	againMsg   string
 }
 
 // installState is the progress of Install, for both the setup screen and the
@@ -516,6 +524,9 @@ func (a *app) fetch() {
 	if url == "" || !a.toolsOK() || (a.probing && url == a.probeURL) {
 		return // Enter and its shortcut can both come for one press
 	}
+	if !a.probing && a.info != nil && (url == a.loaded || url == a.info.URL) {
+		return // the video is the one on the page
+	}
 	if a.cancelPrb != nil {
 		a.cancelPrb()
 	}
@@ -540,6 +551,7 @@ func (a *app) fetch() {
 				a.fetchErr = err.Error()
 				return
 			}
+			a.loaded = url
 			a.load(p, info)
 		})
 	}()
@@ -881,6 +893,7 @@ func (a *app) revalidate(save bool) {
 		a.planErr = a.tagErr
 	}
 	a.refreshOptions()
+	a.refreshDup()
 	if save {
 		p := prefs{Set: true, Dir: a.dir, Mode: int(f.mode),
 			VContainer: string(f.vcont), AContainer: string(f.acont),
@@ -1020,13 +1033,43 @@ func (a *app) setAudio(id string) {
 }
 
 // download submits the current form to the backend.
+// refreshDup notes whether the form's download is running already.
+func (a *app) refreshDup() {
+	key := a.cur.Key()
+	a.dupRunning = false
+	for _, j := range a.jobs {
+		if j.key == key && !j.phase.Finished() {
+			a.dupRunning = true
+		}
+	}
+}
+
+// download starts the form's download. The same one running already does
+// nothing (Download is disabled then); the same one done in this run asks
+// first.
 func (a *app) download() {
-	if a.info == nil || a.planErr != "" || a.needFF || !a.toolsOK() {
+	if a.info == nil || a.planErr != "" || a.needFF || !a.toolsOK() || a.dupRunning {
 		return
 	}
-	j := &job{phase: engine.Queued, frac: -1, names: a.outNames, thumb: a.info.Thumbnail, detail: "Waiting for a free slot…"}
+	key := a.cur.Key()
+	for _, j := range a.jobs {
+		if j.key == key && j.phase == engine.Done {
+			a.againMsg = "You already downloaded “" + a.info.Title + "” with these options in this session. Download it again?"
+			a.askAgain = true
+			return
+		}
+	}
+	a.startDownload()
+}
+
+// startDownload submits the form's download.
+func (a *app) startDownload() {
+	j := &job{phase: engine.Queued, frac: -1, names: a.outNames, thumb: a.info.Thumbnail, detail: "Waiting for a free slot…", key: a.cur.Key()}
 	h, err := a.be.Submit(a.prov, a.cur, func(st engine.Status) {
-		a.update(func() { j.apply(st) })
+		a.update(func() {
+			j.apply(st)
+			a.refreshDup()
+		})
 	})
 	if err != nil {
 		a.planErr = err.Error()
@@ -1036,6 +1079,7 @@ func (a *app) download() {
 	a.jobs = append(a.jobs, nil)
 	copy(a.jobs[1:], a.jobs)
 	a.jobs[0] = j
+	a.refreshDup()
 }
 
 func (a *app) cancelJob(j *job) {
@@ -1048,6 +1092,7 @@ func (a *app) removeJob(j *job) {
 	for i, x := range a.jobs {
 		if x == j {
 			a.jobs = append(a.jobs[:i], a.jobs[i+1:]...)
+			a.refreshDup()
 			return
 		}
 	}

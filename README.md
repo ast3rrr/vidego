@@ -59,7 +59,7 @@ Without ffmpeg, Vidego saves each stream in the form YouTube serves it. The opti
 5. To write tags into the file, turn on **Write metadata**. See [Write tags, chapters, and cover art](#write-tags-chapters-and-cover-art).
 6. Check the file name and the folder at the bottom, then click **Download**.
 
-Vidego downloads the video and audio streams at the same time. Then ffmpeg joins them, or re-encodes them if you chose a codec. On macOS, H.264 and H.265 encode with VideoToolbox, the Mac's hardware encoder. If a stream is already in the form you asked for, Vidego moves it into place and skips ffmpeg. Two downloads run at once, and later ones wait in the downloads panel.
+Vidego downloads the video and audio streams at the same time. Then ffmpeg joins them, or re-encodes them if you chose a codec. On macOS, H.264 and H.265 encode with VideoToolbox, the Mac's hardware encoder. If a stream is already in the form you asked for, Vidego moves it into place and skips ffmpeg. Two downloads run at once, and later ones wait in the downloads panel. While a download runs, **Download** is off for the same video with the same options. If you already downloaded it with those options since Vidego started, Vidego asks before downloading it again.
 
 Press Esc to cancel a fetch. Press Cmd+L on macOS or Ctrl+L on Windows and Linux to select the link field.
 
@@ -92,7 +92,7 @@ Run `vidego-tui`, or pass a link to fetch it at once:
 vidego-tui https://www.youtube.com/watch?v=jNQXAC9IVRw
 ```
 
-The screen has the same choices as the desktop app, and a downloads list at the bottom. If yt-dlp is missing, it shows the same setup screen.
+The screen has the same choices as the desktop app. Downloads appear in a drawer at the right: each one shows its picture, title, streams, progress, and speed, grouped as downloading, queued, and finished. In a terminal narrower than 110 columns, a line above the keys shows the download in progress, and `d` opens the drawer. If yt-dlp is missing, it shows the same setup screen.
 
 | Key | Action |
 |---|---|
@@ -101,7 +101,8 @@ The screen has the same choices as the desktop app, and a downloads list at the 
 | Up, Down (or k, j) | Move to the next row or section |
 | Enter | Fetch the link, or start the download |
 | Esc | Cancel a fetch, or go back to the link field |
-| x | Cancel or remove the selected download |
+| d | Show the downloads, or go back from them |
+| x | In the downloads: cancel the selected one, or remove it once finished |
 | i | Install ffmpeg |
 | ? | Show all keys |
 | q, Ctrl+C | Quit. If downloads are running, `vidego-tui` asks first. |

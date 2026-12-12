@@ -535,6 +535,11 @@ func (a *app) footer(c *ui.Context, pad float32, compact bool) {
 				icon(c, icAlert, 14).TextColor(p.warn)
 				ui.Text(c, a.ffWhy).FontSize(12).TextColor(p.warn).Grow(1).Shrink(1)
 			})
+		} else if a.dupRunning {
+			ui.Row(c).Gap(8).AlignItems(ui.Start).Children(func() {
+				icon(c, icDownload, 14).TextColor(p.muted)
+				ui.Text(c, dupRunningMsg).FontSize(12).TextColor(p.muted).Grow(1).Shrink(1)
+			})
 		}
 		nameField := func() {
 			box := ui.Row(c).Grow(1).Basis(0).MinWidth(0).Height(inputH).PaddingX(14).Gap(6).Radius(radiusControl).Background(p.panel).Border(1, p.line2).AlignItems(ui.Center)
@@ -570,11 +575,14 @@ func (a *app) footer(c *ui.Context, pad float32, compact bool) {
 		}
 		button := func() {
 			tip := ""
-			if a.needFF {
+			switch {
+			case a.needFF:
 				tip = a.ffWhy
+			case a.dupRunning:
+				tip = dupRunningMsg
 			}
 			b := ui.PrimaryButton(c, "").Label("Download").Height(inputH).PaddingX(20).Gap(8).Shrink(0).
-				Disabled(a.planErr != "" || a.needFF || !a.toolsOK())
+				Disabled(a.planErr != "" || a.needFF || a.dupRunning || !a.toolsOK())
 			if tip != "" {
 				b.Tooltip(tip)
 			}
@@ -595,7 +603,15 @@ func (a *app) footer(c *ui.Context, pad float32, compact bool) {
 	if changed {
 		a.revalidate(true)
 	}
+	if a.askAgain {
+		if ui.AlertDialog(c, &a.askAgain, "Download again?", a.againMsg, "Cancel", "Download Again") == 1 {
+			a.startDownload()
+		}
+	}
 }
+
+// dupRunningMsg says why Download is off while the same download runs.
+const dupRunningMsg = "This download is already running with these options."
 
 // downloads is the panel at the right: every download of this run. It is
 // only built while there is one, and slides in with the first.

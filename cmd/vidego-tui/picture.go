@@ -22,7 +22,7 @@ type picture struct {
 // thumbBox is the size in cells of the picture, and whether it stands above
 // the video's text (a narrow terminal) rather than beside it.
 func (m *model) thumbBox() (cols, rows int, stacked bool) {
-	room := max(m.w-2, 0)
+	room := max(m.fw-2, 0)
 	var maxCols, maxRows int
 	if room >= 62 {
 		maxCols, maxRows = min(max(room/3, 18), 36), 12
@@ -58,7 +58,7 @@ func (m *model) placeImage(spot imgSpot) (tea.Image, bool) {
 	if !m.showing() || spot.w == 0 {
 		return tea.Image{}, false
 	}
-	clip := image.Rect(0, m.bodyTop, m.w, m.bodyTop+m.bodyH)
+	clip := image.Rect(0, m.bodyTop, m.fw, m.bodyTop+m.bodyH)
 	return tea.Image{
 		Image: m.pic.img,
 		Key:   fmt.Sprintf("thumb-%d", m.pic.seq),

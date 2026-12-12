@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"image"
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
@@ -9,7 +10,6 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/ast3rrr/vidego/internal/engine"
 	"github.com/ast3rrr/vidego/internal/media"
 )
 
@@ -49,8 +49,11 @@ type block struct {
 // View draws the screen. It also records what it laid out, for the mouse.
 func (m *model) View() tea.View {
 	v := tea.NewView(m.render())
-	if img, ok := m.placeImage(m.spot); ok {
-		v.Images = []tea.Image{img}
+	if !m.ask {
+		if img, ok := m.placeImage(m.spot); ok {
+			v.Images = []tea.Image{img}
+		}
+		v.Images = append(v.Images, m.dimgs...)
 	}
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
@@ -61,6 +64,11 @@ func (m *model) View() tea.View {
 func (m *model) render() string {
 	if m.w < minWidth || m.h < minHeight {
 		return m.pal.dimmed().Render("Make the window a little bigger.")
+	}
+	m.fw, m.drawerX = m.w, 0
+	if m.drawerWide() {
+		m.fw = m.w - m.drawerW()
+		m.drawerX = m.fw + 1
 	}
 	head := m.header()
 	foot := m.footer()
@@ -92,21 +100,91 @@ func (m *model) render() string {
 		}
 	}
 	m.scroll = min(max(m.scroll, 0), maxScroll)
-	body := c.lines[m.scroll:min(m.scroll+m.bodyH, len(c.lines))]
+	body := make([]string, m.bodyH)
+	copy(body, c.lines[m.scroll:min(m.scroll+m.bodyH, len(c.lines))])
+
+	// The drawer: beside the form, or over it.
+	m.dhits, m.dimgs = nil, nil
+	busy := m.help || !m.tools.YTDLP || m.set.open
+	switch {
+	case busy:
+	case m.drawerOpen():
+		d := m.drawer(m.w, m.bodyH)
+		body, m.dhits = d.lines, d.hits
+		m.spot = imgSpot{}
+		m.dimgs = m.placeDrawer(d.imgs, 0)
+	case m.drawerX > 0:
+		d := m.drawer(m.w-m.drawerX, m.bodyH)
+		sep := lipgloss.NewStyle().Foreground(m.pal.line).Render("│")
+		for i := range body {
+			body[i] = pad(ansi.Truncate(body[i], m.fw, ""), m.fw) + sep + d.lines[i]
+		}
+		for _, h := range d.hits {
+			h.x0, h.x1 = h.x0+m.drawerX, h.x1+m.drawerX
+			m.dhits = append(m.dhits, h)
+		}
+		m.dimgs = m.placeDrawer(d.imgs, m.drawerX)
+	}
 
 	out := make([]string, 0, m.h)
 	out = append(out, head...)
 	out = append(out, body...)
-	for len(out) < m.h-len(foot) {
-		out = append(out, "")
-	}
 	out = append(out, foot...)
 	for i, l := range out {
 		if ansi.StringWidth(l) > m.w {
 			out[i] = ansi.Truncate(l, m.w, "")
 		}
 	}
+	if m.ask {
+		m.overlay(out, m.askBox())
+	}
 	return strings.Join(out, "\n")
+}
+
+// placeDrawer moves the drawer's pictures to the screen: x is the drawer's
+// first column.
+func (m *model) placeDrawer(imgs []tea.Image, x int) []tea.Image {
+	for i := range imgs {
+		im := &imgs[i]
+		im.X += x
+		im.Y += m.bodyTop
+		c := im.Clip.Add(image.Pt(x, m.bodyTop))
+		im.Clip = &c
+	}
+	return imgs
+}
+
+// askBox is the question asked before downloading again what was done with
+// the very same options in this run.
+func (m *model) askBox() []string {
+	p := m.pal
+	w := min(m.w-4, 60)
+	inner := w - 4
+	var lines []string
+	lines = append(lines, p.title().Render("Download again?"), "")
+	for _, l := range wrap(m.askMsg, inner) {
+		lines = append(lines, p.dimmed().Render(l))
+	}
+	lines = append(lines, "", m.legendLine([]legend{{"⏎", "download again"}, {"esc", "cancel"}}, inner))
+	border := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(p.accent).Padding(0, 1).Width(w)
+	return strings.Split(border.Render(strings.Join(lines, "\n")), "\n")
+}
+
+// overlay draws box in the middle of the screen's lines.
+func (m *model) overlay(out, box []string) {
+	bw := 0
+	for _, l := range box {
+		bw = max(bw, ansi.StringWidth(l))
+	}
+	x := max((m.w-bw)/2, 0)
+	y := max((len(out)-len(box))/2, 0)
+	for i, l := range box {
+		if y+i >= len(out) {
+			break
+		}
+		under := pad(out[y+i], m.w)
+		out[y+i] = ansi.Truncate(under, x, "") + l + ansi.Cut(under, x+bw, m.w)
+	}
 }
 
 // fit cuts s to w cells.
@@ -193,8 +271,13 @@ func (m *model) footer() []string {
 	case m.flash != "":
 		lines = append(lines, " "+fit(p.caution().Render(m.flash), m.w-2))
 	}
+	if len(m.jobs) > 0 && !m.drawerWide() && !m.drawerOpen() && m.tools.YTDLP && !m.set.open && !m.help {
+		lines = append(lines, m.jobsLine())
+	}
 	var keys []legend
 	switch {
+	case m.ask:
+		keys = []legend{{"⏎", "download again"}, {"esc", "cancel"}}
 	case m.confirm:
 		keys = []legend{{"y", "quit"}, {"n", "stay"}}
 	case m.help:
@@ -215,7 +298,7 @@ func (m *model) footer() []string {
 		}
 		keys = append(keys, legend{"ctrl+c", "quit"})
 	case m.focus == secJobs:
-		keys = []legend{{"↑↓", "select"}, {"x", "cancel or remove"}, {"shift+tab", "back"}, {"esc", "to the link"}, {"?", "help"}, {"q", "quit"}}
+		keys = []legend{{"↑↓", "select"}, {"x", "cancel or remove"}, {"esc", "back"}, {"d", "close"}, {"?", "help"}, {"q", "quit"}}
 	case m.focus == secMeta:
 		keys = m.metaLegend()
 	case m.focus == secName || m.focus == secFolder:
@@ -224,6 +307,9 @@ func (m *model) footer() []string {
 		keys = []legend{{"⏎", "download"}, {"↑↓", "move"}, {"esc", "to the link"}, {"?", "help"}, {"q", "quit"}}
 	default:
 		keys = []legend{{"←→", "choose"}, {"↑↓", "move"}, {"tab", "next section"}, {"⏎", "download"}, {"esc", "to the link"}, {"?", "help"}, {"q", "quit"}}
+	}
+	if m.drawerWide() && m.focus != secJobs && !m.confirm && !m.ask && !m.help && !m.isText(m.focus) {
+		keys = append(keys[:min(len(keys), 3)], append([]legend{{"d", "downloads"}}, keys[min(len(keys), 3):]...)...)
 	}
 	return append(lines, " "+m.legendLine(keys, m.w-2))
 }
@@ -277,8 +363,11 @@ func (m *model) inGroup(s section) bool {
 }
 
 func (m *model) formBody(c *canvas) {
-	cw := m.w - gutter - 1
+	cw := m.fw - gutter - 1
 	for _, s := range m.sections() {
+		if s == secJobs {
+			continue // in the drawer
+		}
 		if s == secMode {
 			m.previewBody(c)
 		}
@@ -306,7 +395,7 @@ func (m *model) formBody(c *canvas) {
 		y1 := len(c.lines)
 		m.secY[s] = [2]int{y0, y1}
 		s := s
-		c.hits = append(c.hits, hit{0, y0, m.w, y1, func() tea.Cmd { return m.setFocus(s) }})
+		c.hits = append(c.hits, hit{0, y0, m.fw, y1, func() tea.Cmd { return m.setFocus(s) }})
 		top := y1 - len(b.lines)
 		for _, h := range b.hits {
 			h.x0, h.x1, h.y0, h.y1 = h.x0+gutter, h.x1+gutter, h.y0+top, h.y1+top
@@ -315,7 +404,7 @@ func (m *model) formBody(c *canvas) {
 	}
 	if len(m.jobs) == 0 && m.p == nil && !m.probing {
 		c.add("")
-		for _, l := range wrap("Vidego saves YouTube videos and music. Paste a link, press Enter, choose the quality and format, and download. Press ? for the keys.", m.w-4) {
+		for _, l := range wrap("Vidego saves YouTube videos and music. Paste a link, press Enter, choose the quality and format, and download. Press ? for the keys.", m.fw-4) {
 			c.add("  " + m.pal.faint().Render(l))
 		}
 	}
@@ -333,8 +422,6 @@ func (m *model) block(s section, cw int) block {
 		return m.folderBlock(cw)
 	case secDownload:
 		return m.downloadBlock(cw)
-	case secJobs:
-		return m.jobsBlock(cw)
 	}
 	return m.chipsBlock(s, cw)
 }
@@ -417,7 +504,8 @@ func (m *model) saveFieldW(cw int) int {
 func (m *model) downloadBlock(cw int) block {
 	p := m.pal
 	pk := m.p
-	ready := pk.planErr == "" && !pk.needFF
+	running, _ := m.dup()
+	ready := pk.planErr == "" && !pk.needFF && !running
 	btn := m.button("↓ Download", ready, m.focus == secDownload)
 	text, style := pk.sizeText, p.dimmed()
 	switch {
@@ -425,6 +513,8 @@ func (m *model) downloadBlock(cw int) block {
 		text, style = pk.planErr, p.bad()
 	case pk.needFF:
 		text, style = pk.ffWhy, p.caution()
+	case running:
+		text, style = dupRunningMsg, p.faint()
 	}
 	bw := ansi.StringWidth(btn) + 8
 	b := block{lines: []string{""}}
@@ -520,9 +610,9 @@ func (m *model) previewBody(c *canvas) {
 	}
 
 	var info []string
-	room := m.w - 2 - cols - 2
+	room := m.fw - 2 - cols - 2
 	if stacked {
-		room = m.w - 4
+		room = m.fw - 4
 	}
 	for i, l := range wrap(pk.info.Title, max(room, 10)) {
 		if i == 2 {
@@ -569,63 +659,6 @@ func (m *model) previewBody(c *canvas) {
 			c.add("  " + left + "  " + r)
 		}
 	}
-}
-
-// ---- downloads
-
-func (m *model) jobsBlock(cw int) block {
-	p := m.pal
-	var b block
-	for i, j := range m.jobs {
-		if i > 0 {
-			b.lines = append(b.lines, "")
-		}
-		y := len(b.lines)
-		mark, name := " ", p.text()
-		if i == m.jobSel && m.focus == secJobs {
-			mark, name = p.brand().Render("›"), p.brand()
-		}
-		b.lines = append(b.lines, mark+name.Render(fit(j.names, cw-1)))
-		var detail string
-		switch j.phase {
-		case engine.Downloading, engine.Processing:
-			bw := min(max(cw/3, 8), 28)
-			pct := "  …"
-			if j.frac >= 0 {
-				pct = fmt.Sprintf("%3d%%", int(j.frac*100+0.5))
-			}
-			detail = m.bar(bw, j.frac) + " " + p.dimmed().Render(pct+"  "+j.detail)
-		case engine.Queued:
-			detail = p.faint().Render(j.detail)
-		default:
-			style := p.faint()
-			switch j.phase {
-			case engine.Done:
-				style = p.ok()
-			case engine.Failed:
-				style = p.bad()
-			}
-			detail = style.Render(j.word)
-			if j.phase == engine.Done && j.detail != "" {
-				detail += p.dimmed().Render(" · " + j.detail)
-			}
-			if j.phase == engine.Done && j.first != "" {
-				detail += p.faint().Render(" · " + tilde(j.first))
-			}
-		}
-		b.lines = append(b.lines, " "+fit(detail, cw-1))
-		if j.phase == engine.Failed {
-			for k, l := range wrap(j.detail, cw-1) {
-				if k == 3 {
-					break
-				}
-				b.lines = append(b.lines, " "+p.dimmed().Render(l))
-			}
-		}
-		i := i
-		b.hits = append(b.hits, hit{0, y, cw, len(b.lines), func() tea.Cmd { m.jobSel = i; return m.setFocus(secJobs) }})
-	}
-	return b
 }
 
 // bar is a progress bar w cells wide; frac below 0 is a block that moves.

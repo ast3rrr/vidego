@@ -112,8 +112,16 @@ type model struct {
 	meta string // "jawed · 0:19 · youtube"
 	pic  picture
 
-	jobs   []*job // newest first
-	jobSel int
+	jobs []*job  // newest first
+	sel  *job    // the download the keyboard is on in the drawer
+	back section // where Esc returns to from the drawer
+
+	// loaded is the link the shown video was fetched from.
+	loaded string
+	// ask is the question asked before downloading again what was
+	// downloaded with the very same options in this run.
+	ask    bool
+	askMsg string
 
 	set  setup
 	help bool
@@ -139,6 +147,10 @@ type model struct {
 	bodyTop  int // the screen row the body starts at
 	bodyH    int
 	spot     imgSpot // where the body leaves room for the picture
+	fw       int     // the form's width: the screen's, less the drawer's
+	drawerX  int     // the drawer's first column, 0 when it is not beside the form
+	dhits    []hit   // what reacts to clicks in the drawer: x from the screen's left, y from the body's top
+	dimgs    []tea.Image
 }
 
 func newModel(be backend, o options) *model {
@@ -411,6 +423,10 @@ func (m *model) fetch() tea.Cmd {
 	if url == "" || !m.tools.YTDLP || (m.probing && url == m.probeURL) {
 		return nil
 	}
+	if !m.probing && m.p != nil && (url == m.loaded || url == m.p.info.URL) {
+		m.flash = "This video is already loaded."
+		return nil
+	}
 	if m.cancelPrb != nil {
 		m.cancelPrb()
 	}
@@ -457,6 +473,7 @@ func (m *model) probed(msg probeMsg) tea.Cmd {
 		m.fetchErr = msg.err.Error()
 		return nil
 	}
+	m.loaded = m.probeURL
 	m.load(msg.prov, msg.info)
 	m.pic.img = nil
 	cmds := []tea.Cmd{m.setFocus(secDownload)}
@@ -568,11 +585,52 @@ func (m *model) download() tea.Cmd {
 		m.flash = p.ffWhy
 		return nil
 	}
+	switch running, done := m.dup(); {
+	case running:
+		m.flash = dupRunningMsg
+		return nil
+	case done:
+		m.ask = true
+		m.askMsg = "You already downloaded \"" + p.info.Title + "\" with these options in this session. Download it again?"
+		return nil
+	}
+	return m.startDownload()
+}
+
+// dupRunningMsg says why Download does nothing while the same download runs.
+const dupRunningMsg = "This download is already running with these options."
+
+// dup reports whether the form's download is running already, or was
+// done already in this run.
+func (m *model) dup() (running, done bool) {
+	if m.p == nil {
+		return false, false
+	}
+	key := m.p.cur.Key()
+	for _, j := range m.jobs {
+		if j.key != key {
+			continue
+		}
+		if j.running() {
+			running = true
+		}
+		if j.phase == engine.Done {
+			done = true
+		}
+	}
+	return running, done
+}
+
+// startDownload submits the form's download.
+func (m *model) startDownload() tea.Cmd {
+	p := m.p
 	if err := os.MkdirAll(p.dir, 0o755); err != nil {
 		m.flash = "Couldn't use the folder " + p.dir + "."
 		return nil
 	}
-	j := &job{phase: engine.Queued, frac: -1, names: p.outNames, detail: "Waiting for a free slot…"}
+	what, into := spec(p.cur)
+	j := &job{phase: engine.Queued, frac: -1, names: p.outNames, detail: "Waiting for a free slot…",
+		key: p.cur.Key(), title: p.info.Title, img: m.pic.img, what: what, into: into}
 	h, err := m.be.Submit(m.prov, p.cur, func(st engine.Status) { m.send(jobMsg{j, st}) })
 	if err != nil {
 		m.flash = err.Error()
@@ -580,7 +638,7 @@ func (m *model) download() tea.Cmd {
 	}
 	j.h, j.id = h, h.ID()
 	m.jobs = append([]*job{j}, m.jobs...)
-	m.jobSel = 0
+	m.sel = j
 	m.flash = ""
 	m.save()
 	return m.tick()
@@ -598,7 +656,9 @@ func (m *model) cancelJob(j *job) {
 			break
 		}
 	}
-	m.jobSel = min(m.jobSel, max(len(m.jobs)-1, 0))
+	if len(m.jobs) == 0 && m.focus == secJobs {
+		m.focus = m.back
+	}
 }
 
 // running counts the downloads that go on or wait.

@@ -488,6 +488,7 @@ func TestContainersAndCodecs(t *testing.T) {
 
 func TestDownloadProgressAndDone(t *testing.T) {
 	h := fetched(t, okTools())
+	h.deliver(tea.WindowSizeMsg{Width: 130, Height: 50}) // wide: the drawer stands beside the form
 	dir := h.m.p.dir
 	h.press("enter") // focus is on Download
 	if len(h.be.submits) != 1 {
@@ -527,6 +528,7 @@ func TestDownloadProgressAndDone(t *testing.T) {
 
 func TestDownloadFailed(t *testing.T) {
 	h := fetched(t, okTools())
+	h.deliver(tea.WindowSizeMsg{Width: 130, Height: 50})
 	h.press("enter")
 	h.be.updates[0](engine.Status{Phase: engine.Failed, Fraction: -1, Err: errors.New("The network went away.")})
 	h.flush()
@@ -1361,5 +1363,129 @@ func TestEscBackAndLegend(t *testing.T) {
 	lines = strings.Split(h.screen(), "\n")
 	if last := lines[len(lines)-1]; !strings.Contains(last, "fetch") || strings.Contains(last, "to the link") {
 		t.Errorf("link legend %q", last)
+	}
+}
+
+// Fetching the link of the video on screen again reads nothing.
+func TestFetchSameLinkAgain(t *testing.T) {
+	h := fetched(t, okTools())
+	h.m.setFocus(secLink)
+	h.press("enter")
+	if len(h.be.probes) != 1 || h.m.probing {
+		t.Errorf("probes %v, probing %v", h.be.probes, h.m.probing)
+	}
+	h.wantScreen("This video is already loaded.")
+	// The page's own address of the video counts as the same link.
+	h.m.url.SetValue(h.m.p.info.URL)
+	h.press("enter")
+	if len(h.be.probes) != 1 {
+		t.Errorf("the video's page address was fetched again: %v", h.be.probes)
+	}
+	h.m.url.SetValue("https://youtu.be/other")
+	h.press("enter")
+	if len(h.be.probes) != 2 {
+		t.Errorf("another link was not fetched: %v", h.be.probes)
+	}
+}
+
+// The download running can't start again with the same options; once it
+// is done, Download asks first.
+func TestDuplicateDownload(t *testing.T) {
+	h := fetched(t, okTools())
+	h.press("enter", "enter", "enter") // focus is on Download
+	if len(h.be.submits) != 1 {
+		t.Fatalf("%d submits for three presses", len(h.be.submits))
+	}
+	h.wantScreen(dupRunningMsg)
+	// Other options are another download.
+	h.m.setFocus(secAudio)
+	h.press("left")
+	h.m.setFocus(secDownload)
+	h.press("enter")
+	if len(h.be.submits) != 2 {
+		t.Fatalf("another audio stream was refused: %d submits", len(h.be.submits))
+	}
+	h.m.setFocus(secAudio)
+	h.press("right")
+
+	// Done: asked first; Esc keeps it from starting, Enter starts it.
+	h.be.updates[0](engine.Status{Phase: engine.Done, Fraction: 1, Outputs: []string{"/tmp/x.mp4"}})
+	h.flush()
+	h.m.setFocus(secDownload)
+	h.press("enter")
+	if !h.m.ask || len(h.be.submits) != 2 {
+		t.Fatalf("ask %v, %d submits", h.m.ask, len(h.be.submits))
+	}
+	h.wantScreen("Download again?")
+	h.wantScreen("You already downloaded")
+	if v := h.m.View(); len(v.Images) != 0 {
+		t.Error("pictures show through the question")
+	}
+	h.press("esc")
+	if h.m.ask || len(h.be.submits) != 2 {
+		t.Fatalf("Esc: ask %v, %d submits", h.m.ask, len(h.be.submits))
+	}
+	h.press("enter", "enter")
+	if h.m.ask || len(h.be.submits) != 3 {
+		t.Errorf("Enter: ask %v, %d submits", h.m.ask, len(h.be.submits))
+	}
+}
+
+// In a narrow terminal a line above the keys stands for the drawer, and d
+// opens it over the form; Esc closes it.
+func TestDrawerNarrow(t *testing.T) {
+	h := fetched(t, okTools())
+	h.deliver(tea.WindowSizeMsg{Width: 90, Height: 34})
+	h.press("enter")
+	h.be.updates[0](engine.Status{Phase: engine.Downloading, Fraction: 0.42, Done: 12_300_000, Total: 45_100_000, Speed: 3_400_000})
+	h.flush()
+	h.wantScreen("↓ Me at the zoo 42% · 3.4 MB/s")
+	h.wantScreen(" d  downloads")
+	h.m.setFocus(secMode)
+	h.press("d")
+	if h.m.focus != secJobs || !h.m.drawerOpen() {
+		t.Fatalf("d: focus %v", h.m.focus)
+	}
+	for _, s := range []string{"DOWNLOADING", "Me at the zoo", "Video + Audio → MP4", "12.3 / 45.1 MB · 3.4 MB/s", " 42%"} {
+		h.wantScreen(s)
+	}
+	h.press("esc")
+	if h.m.focus != secMode || h.m.drawerOpen() {
+		t.Errorf("Esc: focus %v", h.m.focus)
+	}
+}
+
+// In a wide terminal the drawer stands beside the form, with the picture of
+// each download, and a click selects a card.
+func TestDrawerWide(t *testing.T) {
+	h := withThumb(t, imagesAuto)
+	h.deliver(tea.WindowSizeMsg{Width: 140, Height: 44})
+	h.m.setFocus(secDownload)
+	h.press("enter")
+	h.flush()
+	h.screen()
+	if h.m.drawerX == 0 {
+		t.Fatal("the drawer is not beside the form")
+	}
+	h.wantScreen("QUEUED")
+	v := h.m.View()
+	var card *tea.Image
+	for i := range v.Images {
+		if strings.HasPrefix(v.Images[i].Key, "job-") {
+			card = &v.Images[i]
+		}
+	}
+	if card == nil || card.X < h.m.drawerX || card.Clip == nil || card.Clip.Min.X != h.m.drawerX {
+		t.Fatalf("card picture %+v, drawer at %d", card, h.m.drawerX)
+	}
+	h.m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: card.X + 20, Y: card.Y})
+	if h.m.focus != secJobs || h.m.selected() != h.m.jobs[0] {
+		t.Errorf("click: focus %v", h.m.focus)
+	}
+	// The form keeps its own width: no line runs under the drawer.
+	for _, l := range strings.Split(h.screen(), "\n") {
+		if w := ansi.StringWidth(l); w > 140 {
+			t.Errorf("a line is %d wide", w)
+		}
 	}
 }
