@@ -1,6 +1,8 @@
 # Vidego
 
-Vidego is a desktop app that downloads YouTube videos on macOS, Windows, and Linux. Paste a link, look at the thumbnail and title, and pick what to save. You can save video and audio in one file, as two separate files, or one stream alone, in the quality, container, and codec you choose. You can also write tags, chapters, and cover art into the file.
+Vidego downloads YouTube videos on macOS, Windows, and Linux. Paste a link, look at the thumbnail and title, and pick what to save. You can save video and audio in one file, as two separate files, or one stream alone, in the quality, container, and codec you choose. You can also write tags, chapters, and cover art into the file.
+
+Vidego comes as a desktop app and as `vidego-tui`, a terminal program that does the same in a terminal window or over SSH.
 
 The app is drawn on the GPU with the [MyGo](https://github.com/egoist/mygo) native UI and uses no webview. The macOS disk image is 11 MB and holds the Apple silicon and Intel builds. The Linux packages are 7 MB each. Vidego has a light theme and a dark theme. The button at the right of the top bar switches between them.
 
@@ -23,6 +25,18 @@ curl -fsSL https://github.com/ast3rrr/vidego/releases/latest/download/install.sh
 
 Apple has not notarized Vidego yet, so macOS blocks the first launch. To open the app anyway, open **System Settings**, go to **Privacy & Security**, and click **Open Anyway** next to the message about Vidego.
 
+### Install the terminal program
+
+On macOS and Linux, run the install script. It downloads `vidego-tui` for your system, checks it against the release's `SHA256SUMS`, and puts it in `~/.local/bin`:
+
+```sh
+curl -fsSL https://github.com/ast3rrr/vidego/releases/latest/download/install-tui.sh | sh
+```
+
+To install somewhere else, set `VIDEGO_BIN_DIR`. To install a given version, pass it to the script: `sh -s -- 1.1.0`.
+
+On Windows, download `vidego-tui-<version>-windows-amd64.zip`, or `-arm64.zip` on an ARM PC, from the latest release and unpack it into a folder on your `PATH`.
+
 ## Install yt-dlp and ffmpeg
 
 Vidego reads YouTube through [yt-dlp](https://github.com/yt-dlp/yt-dlp), which you need. [ffmpeg](https://ffmpeg.org) is optional. Neither ships inside the app.
@@ -31,6 +45,8 @@ If yt-dlp is missing, Vidego opens a setup screen with two ways to get it:
 
 - Copy the install command that the screen shows for the package manager on your computer, and run the command in a terminal. Vidego knows Homebrew, MacPorts, apt, dnf, pacman, zypper, apk, xbps, nix, winget, Scoop, Chocolatey, pip, and pipx. When you come back to the window, Vidego looks for yt-dlp again.
 - Click **Set up for me**. Vidego downloads yt-dlp into its own data folder, checks the download against the published checksums, and updates it once a day.
+
+The desktop app and `vidego-tui` share one data folder, so a tool that one of them installs works in both.
 
 Without ffmpeg, Vidego saves each stream in the form YouTube serves it. The options that combine or convert streams are greyed out, and their tooltips say that they need ffmpeg. The **ffmpeg** chip in the top bar shows the install command. On Windows and Linux, the chip can also install ffmpeg for you, from the GPL builds of [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds). On macOS, run `brew install ffmpeg`.
 
@@ -68,20 +84,51 @@ Chapter starts take a time such as `1:05` or `1:02:03`. Year takes `2024` or `20
 
 Writing tags needs ffmpeg, which copies the streams into a new file without re-encoding them.
 
+## Use Vidego in a terminal
+
+Run `vidego-tui`, or pass a link to fetch it at once:
+
+```sh
+vidego-tui https://www.youtube.com/watch?v=jNQXAC9IVRw
+```
+
+The screen has the same choices as the desktop app, and a downloads list at the bottom. If yt-dlp is missing, it shows the same setup screen.
+
+| Key | Action |
+|---|---|
+| Tab, Shift+Tab | Move between sections |
+| Left, Right (or h, l) | Change the choice in a row |
+| Up, Down (or k, j) | Move to the next row or section |
+| Enter | Fetch the link, or start the download |
+| Esc | Cancel a fetch, or go back to the link field |
+| x | Cancel or remove the selected download |
+| i | Install ffmpeg |
+| ? | Show all keys |
+| q, Ctrl+C | Quit. If downloads are running, `vidego-tui` asks first. |
+
+The bottom-left corner lists the keys that work where you are. You can also click choices and scroll with the mouse wheel. Pasting a link anywhere outside a text field fetches it.
+
+In the **Metadata** section, press Space to turn **Write metadata** or the cover art on or off, and type into a tag field to edit it. On a chapter row, press `a` to add a chapter, `x` to remove the row, `r` to restore the video's chapters, and Enter to edit the row's start and title. Press Esc to stop editing.
+
+`vidego-tui` asks the terminal how it can draw pictures and shows the thumbnail in the best form it supports: kitty graphics in kitty and Ghostty, iTerm2 images in iTerm2 and WezTerm, Sixel in terminals such as foot and Windows Terminal, and colored half blocks everywhere else. To choose the form yourself, set `VIDEGO_TUI_IMAGES` to `kitty`, `iterm2`, `sixel`, `halfblocks`, or `none`.
+
 ## Updates
 
 Vidego checks the releases of this repository 10 seconds after it starts, then once a day. When a newer version exists, an update chip appears in the top bar. Click the chip to read the release notes and install the update. On macOS, you can also check from **Vidego > Check for Updates…**.
 
 Each update is signed. Vidego installs an update only if its signature matches the public key in `mygo.json`. After the first update, Vidego downloads only the changes between versions when it can. If you installed Vidego from a `.deb` or `.rpm` package, your package manager updates it instead.
 
+`vidego-tui` checks for a new release once a day and names it in its header. To update, run `vidego-tui update`. It downloads the archive for your system from the latest release, checks it against `SHA256SUMS`, and replaces itself.
+
 ## Build from source
 
 You need Go 1.27.4 or later. MyGo comes in as a Go tool, so you install nothing else.
 
 ```sh
-go tool mygo dev      # run the app, and rebuild it when a file changes
-go tool mygo build    # package the app into build/
-go test ./...         # unit tests, and view tests that run without a window
+go tool mygo dev           # run the app, and rebuild it when a file changes
+go tool mygo build         # package the app into build/
+go run ./cmd/vidego-tui    # run the terminal program
+go test ./...              # unit tests, and view tests that run without a window
 ```
 
 The tests below use the network. They download real videos from YouTube and install the real tools into a temporary folder.
@@ -99,10 +146,12 @@ VIDEGO_NET=1 VIDEGO_SNAP=/some/dir go test -run Snapshot .   # writes PNGs of th
 | `internal/source` | The `Provider` interface and the `Registry`. To support another site, add a provider. |
 | `internal/source/ytdlp` | The YouTube provider. It reads a video's info once with `yt-dlp -J`, and each stream download reuses that info through `--load-info-json`. |
 | `internal/engine` | Download jobs: concurrent stream downloads, the ffmpeg mux or encode, tags, chapters, and cover art, progress reports at most 8 times a second, cancellation, temporary files, and name clashes. |
+| `internal/core` | What both programs run downloads with. It finds the tools, installs them, and connects the yt-dlp provider to the engine. |
 | `internal/tools` | Finds `yt-dlp`, `ffmpeg`, and a JavaScript runtime, and builds the install commands for this computer. |
 | `internal/install` | Downloads yt-dlp, QuickJS, and ffmpeg into the data folder, checks each download, and updates yt-dlp daily. |
 | `internal/proc` | Starts the helper programs. Cancel kills the whole process group, and Windows shows no console window. |
-| `*.go` in the root | The UI. `view.go` is the page, `tags.go` is the metadata section, `setup.go` is the setup screen, and `theme.go`, `widgets.go`, `icons.go`, and `logo.go` draw the look. `state.go` holds the state and actions, `backend.go` connects the UI to the packages above, and `prefs.go` saves the settings. |
+| `*.go` in the root | The desktop app. `view.go` is the page, `tags.go` is the metadata section, `setup.go` is the setup screen, and `theme.go`, `widgets.go`, `icons.go`, and `logo.go` draw the look. `state.go` holds the state and actions, and `prefs.go` saves the settings. |
+| `cmd/vidego-tui` | The terminal program, on [Bubble Tea](https://github.com/charmbracelet/bubbletea). `model.go` and `keys.go` handle input, `view.go` draws the screen, `form.go` holds the choices, and `selfupdate.go` checks for and installs updates. |
 | `assets/logo` | `mark.svg`, the logo that the app draws, and `icon.svg`, the app icon. |
 | `assets/fonts` | JetBrains Mono Nerd Font, cut down to its text characters and the icons in `icons.go`. |
 
@@ -126,7 +175,7 @@ The version is `v<major>.<minor>.<patch>`. `.github/release-version` holds the f
 
 To release by hand, run the **release** workflow from the **Actions** tab. Give the number of a merged pull request, or leave the field empty to release `main` as it is.
 
-The workflow builds the macOS app on a macOS runner, and the Linux and Windows apps on Ubuntu, where NSIS makes the Windows installers. Each build signs its update files with the key in the `MYGO_UPDATER_PRIVATE_KEY` repository secret. The last job uploads every file with one `SHA256SUMS` and publishes the release. It uploads the update manifests last, so an installed app never finds a manifest whose files are missing.
+The workflow builds the macOS app on a macOS runner, and the Linux and Windows apps on Ubuntu, where NSIS makes the Windows installers. Another Ubuntu job builds `vidego-tui` for macOS, Linux, and Windows on amd64 and arm64. Each build signs its update files with the key in the `MYGO_UPDATER_PRIVATE_KEY` repository secret. The last job uploads every file with one `SHA256SUMS` and publishes the release. It uploads the update manifests last, so an installed app never finds a manifest whose files are missing.
 
 Keep a copy of the signing key outside the repository. Installed copies of Vidego accept only updates signed with that key. If you lose it, those copies can never update again.
 

@@ -12,6 +12,7 @@ on:
     paths:
       - '*.go'
       - 'internal/**'
+      - 'cmd/**'
       - 'assets/**'
       - 'resources/**'
       - 'go.mod'
@@ -96,7 +97,7 @@ jobs:
             files=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100")
             changed=$(jq -r '
               any(.[][] | (.filename, .previous_filename // empty);
-                (test("^[^/]+\\.go$") or test("^(internal|assets|resources)/"))
+                (test("^[^/]+\\.go$") or test("^(internal|cmd|assets|resources)/"))
                 and (test("(^|/)testdata/|_test\\.go$") | not)
                 or IN("go.mod", "go.sum", "mygo.json"))
             ' <<< "$files")
@@ -183,8 +184,59 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  # The terminal app is pure Go, so one job cross-compiles it for every
+  # platform: a tar.gz for macOS and Linux, a zip for Windows, each with the
+  # license and the README.
+  build-tui:
+    needs: prepare
+    if: needs.prepare.outputs.version != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build vidego-tui
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          v="${VERSION#v}"
+          mkdir -p dist work
+          for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 windows/amd64 windows/arm64; do
+            os="${target%/*}"
+            arch="${target#*/}"
+            name="vidego-tui-$v-$os-$arch"
+            bin=vidego-tui
+            if [[ "$os" == windows ]]; then bin=vidego-tui.exe; fi
+            mkdir -p "work/$name"
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags "-s -w -X main.version=$v" \
+              -o "work/$name/$bin" ./cmd/vidego-tui
+            cp LICENSE README.md "work/$name/"
+            if [[ "$os" == windows ]]; then
+              (cd "work/$name" && zip -q "../../dist/$name.zip" "$bin" LICENSE README.md)
+            else
+              tar -C "work/$name" -czf "dist/$name.tar.gz" "$bin" LICENSE README.md
+            fi
+          done
+          cp scripts/install-tui.sh dist/install-tui.sh
+          ls -l dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vidego_${{ needs.prepare.outputs.version }}_tui
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+
   publish:
-    needs: [prepare, build]
+    needs: [prepare, build, build-tui]
     runs-on: ubuntu-24.04
     concurrency:
       group: publish-release-${{ needs.prepare.outputs.version }}
@@ -211,7 +263,10 @@ jobs:
                    "vidego-$v-linux-amd64.tar.gz" "vidego-$v-linux-arm64.tar.gz" \
                    "vidego-setup-$v-amd64.exe" "vidego-setup-$v-arm64.exe" \
                    update-darwin-universal.json update-linux-amd64.json update-linux-arm64.json \
-                   update-windows-amd64.json update-windows-arm64.json install.sh install.ps1; do
+                   update-windows-amd64.json update-windows-arm64.json install.sh install.ps1 \
+                   "vidego-tui-$v-darwin-amd64.tar.gz" "vidego-tui-$v-darwin-arm64.tar.gz" \
+                   "vidego-tui-$v-linux-amd64.tar.gz" "vidego-tui-$v-linux-arm64.tar.gz" \
+                   "vidego-tui-$v-windows-amd64.zip" "vidego-tui-$v-windows-arm64.zip" install-tui.sh; do
             test -s "$f" || { echo "missing $f" >&2; ls -l; exit 1; }
           done
           manifests=(update-*.json)
@@ -235,6 +290,10 @@ jobs:
           - **macOS** (Apple silicon and Intel): \`vidego-$v.dmg\`. The app is not notarized yet, so macOS blocks the first launch: open **System Settings → Privacy & Security**, scroll to *\"Vidego\" was blocked*, and click **Open Anyway**. Or run \`xattr -dr com.apple.quarantine /Applications/Vidego.app\` once.
           - **Linux**: the \`.deb\`, the \`.rpm\`, or \`curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/latest/download/install.sh | sh\`.
           - **Windows**: \`vidego-setup-$v-<arch>.exe\`.
+
+          ### In a terminal
+
+          \`vidego-tui\` is Vidego without a window, for macOS, Linux and Windows. On macOS and Linux: \`curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/latest/download/install-tui.sh | sh\`. On Windows, or to unpack it yourself: \`vidego-tui-$v-<os>-<arch>\` (a \`.zip\` on Windows). It updates with \`vidego-tui update\`.
 
           Vidego needs [yt-dlp](https://github.com/yt-dlp/yt-dlp); ffmpeg is optional. The app shows how to install them, or sets them up for you.
           Installed copies update themselves. Check downloads against \`SHA256SUMS\`."
