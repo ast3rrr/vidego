@@ -8,6 +8,7 @@ import (
 	_ "image/png"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -32,22 +33,43 @@ func (m imageMode) String() string {
 	return [...]string{"auto", "kitty", "sixel", "iterm2", "halfblocks", "none"}[m]
 }
 
-// detectImages reads VIDEGO_TUI_IMAGES (kitty, sixel, iterm2, halfblocks or
-// none), which overrides what Bubble Tea finds out from the terminal.
+// kittyTerminals are terminals, by TERM_PROGRAM, that draw kitty images
+// placed with Unicode placeholders but that Bubble Tea doesn't know to,
+// since it trusts only kitty and Ghostty with them. Rex runs Ghostty's
+// terminal engine.
+var kittyTerminals = []string{"rex"}
+
+// detectImages picks how to draw pictures before the program starts.
+// VIDEGO_TUI_IMAGES (kitty, sixel, iterm2, halfblocks or none) overrides
+// everything. A terminal of kittyTerminals gets kitty graphics, unless a
+// multiplexer stands between it and the program. Anything else is left to
+// Bubble Tea, which asks the terminal.
 func detectImages(getenv func(string) string) imageMode {
-	switch strings.ToLower(strings.TrimSpace(getenv("VIDEGO_TUI_IMAGES"))) {
-	case "kitty":
+	if m, ok := forcedImages(getenv("VIDEGO_TUI_IMAGES")); ok {
+		return m
+	}
+	if getenv("TMUX") == "" && getenv("STY") == "" &&
+		slices.Contains(kittyTerminals, strings.ToLower(strings.TrimSpace(getenv("TERM_PROGRAM")))) {
 		return imagesKitty
-	case "sixel":
-		return imagesSixel
-	case "iterm2", "iterm":
-		return imagesITerm2
-	case "halfblocks", "half-blocks", "blocks":
-		return imagesHalfBlocks
-	case "none", "off":
-		return imagesNone
 	}
 	return imagesAuto
+}
+
+// forcedImages reads a value of VIDEGO_TUI_IMAGES.
+func forcedImages(v string) (imageMode, bool) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "kitty":
+		return imagesKitty, true
+	case "sixel":
+		return imagesSixel, true
+	case "iterm2", "iterm":
+		return imagesITerm2, true
+	case "halfblocks", "half-blocks", "blocks":
+		return imagesHalfBlocks, true
+	case "none", "off":
+		return imagesNone, true
+	}
+	return imagesAuto, false
 }
 
 // protocol is the Bubble Tea option that forces the mode's protocol, nil for
