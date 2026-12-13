@@ -43,18 +43,18 @@ func newField() textinput.Model {
 func (m *model) metaItems() []metaItem {
 	items := []metaItem{{kind: mkToggle}}
 	p := m.p
-	if p == nil || !p.metaOn || !p.ffmpeg {
+	if p == nil || !p.MetaOn || !p.FFmpeg {
 		return items
 	}
-	for _, f := range p.tagFields {
+	for _, f := range p.TagFields {
 		items = append(items, metaItem{kind: mkTag, field: f})
 	}
-	if p.tagCover {
+	if p.TagCover {
 		items = append(items, metaItem{kind: mkCover})
 	}
-	if p.tagChapters {
+	if p.TagChapters {
 		items = append(items, metaItem{kind: mkChapters})
-		for i := range p.chRows {
+		for i := range p.Chapters {
 			items = append(items, metaItem{kind: mkChapter, row: i})
 		}
 	}
@@ -101,15 +101,15 @@ func (m *model) syncMetaInputs() {
 		return
 	}
 	for _, f := range media.Fields() {
-		m.tagIn[f].SetValue(p.tags.Get(f))
+		m.tagIn[f].SetValue(p.Tags.Get(f))
 	}
-	m.chIn = make([][2]textinput.Model, len(p.chRows))
-	for i, r := range p.chRows {
+	m.chIn = make([][2]textinput.Model, len(p.Chapters))
+	for i, r := range p.Chapters {
 		m.chIn[i] = [2]textinput.Model{newField(), newField()}
-		m.chIn[i][0].SetValue(r.start)
-		m.chIn[i][1].SetValue(r.title)
+		m.chIn[i][0].SetValue(r.Start)
+		m.chIn[i][1].SetValue(r.Title)
 		m.chIn[i][0].Placeholder = "0:00"
-		m.chIn[i][1].Placeholder = chapterName(i)
+		m.chIn[i][1].Placeholder = r.Placeholder
 		m.chIn[i][0].SetStyles(m.inStyles)
 		m.chIn[i][1].SetStyles(m.inStyles)
 	}
@@ -119,11 +119,11 @@ func (m *model) syncMetaInputs() {
 func (m *model) readMeta() {
 	p := m.p
 	for _, f := range media.Fields() {
-		*p.tags.Ptr(f) = m.tagIn[f].Value()
+		*p.Tags.Ptr(f) = m.tagIn[f].Value()
 	}
-	for i, r := range p.chRows {
+	for i, r := range p.Chapters {
 		if i < len(m.chIn) {
-			r.start, r.title = m.chIn[i][0].Value(), m.chIn[i][1].Value()
+			r.Start, r.Title = m.chIn[i][0].Value(), m.chIn[i][1].Value()
 		}
 	}
 }
@@ -131,19 +131,19 @@ func (m *model) readMeta() {
 // toggleMeta switches writing metadata; without ffmpeg it says why not.
 func (m *model) toggleMeta() {
 	p := m.p
-	if !p.ffmpeg {
-		m.flash = p.tagsTip()
+	if !p.FFmpeg {
+		m.flash = p.TagsTip()
 		return
 	}
-	p.metaOn = !p.metaOn
-	p.revalidate()
+	p.MetaOn = !p.MetaOn
+	p.Revalidate()
 	m.save()
 	m.clampMeta()
 }
 
 func (m *model) toggleCover() {
-	m.p.tags.Cover = !m.p.tags.Cover
-	m.p.revalidate()
+	m.p.Tags.Cover = !m.p.Tags.Cover
+	m.p.Revalidate()
 }
 
 // metaStep moves to the next (d = 1) or previous stop; past the ends it
@@ -235,16 +235,16 @@ func (m *model) metaKey(msg tea.KeyPressMsg, k string) (tea.Cmd, bool) {
 	}
 	switch k {
 	case "a":
-		m.p.addChapter()
+		m.p.AddChapter()
 		m.syncMetaInputs()
-		return m.metaStop(m.chapterStop(len(m.p.chRows) - 1)), true
+		return m.metaStop(m.chapterStop(len(m.p.Chapters) - 1)), true
 	case "r":
-		m.p.resetChapters()
+		m.p.ResetChapters()
 		m.syncMetaInputs()
-		return m.metaStop(m.chapterStop(0) * btoi(len(m.p.chRows) > 0)), true
+		return m.metaStop(m.chapterStop(0) * btoi(len(m.p.Chapters) > 0)), true
 	case "x", "delete", "backspace":
 		if it.kind == mkChapter {
-			m.p.removeChapter(it.row)
+			m.p.RemoveChapter(m.p.Chapters[it.row])
 			m.syncMetaInputs()
 			return m.metaStop(min(m.sub, len(m.metaItems())-1)), true
 		}
@@ -303,11 +303,11 @@ func (m *model) metaBlock(cw int) block {
 
 	// The switch.
 	label := "Write metadata"
-	line := box(p.metaOn && p.ffmpeg) + " " + label
+	line := box(p.MetaOn && p.FFmpeg) + " " + label
 	switch {
-	case !p.ffmpeg:
+	case !p.FFmpeg:
 		b.lines = append(b.lines, pal.chipStyle(false, focused(), true).Render(line))
-		for _, l := range wrap(p.tagsTip(), cw) {
+		for _, l := range wrap(p.TagsTip(), cw) {
 			b.lines = append(b.lines, pal.caution().Render(l))
 		}
 	case focused():
@@ -320,13 +320,13 @@ func (m *model) metaBlock(cw int) block {
 		m.toggleMeta()
 		return cmd
 	}})
-	if !p.metaOn || !p.ffmpeg {
+	if !p.MetaOn || !p.FFmpeg {
 		return b
 	}
 	n++
 
 	lw := 13
-	for _, f := range p.tagFields {
+	for _, f := range p.TagFields {
 		y := len(b.lines)
 		st := pal.dimmed()
 		if focused() {
@@ -336,9 +336,9 @@ func (m *model) metaBlock(cw int) block {
 		b.hits = append(b.hits, hit{0, y, cw, y + 1, stop(n)})
 		n++
 	}
-	if p.tagCover {
+	if p.TagCover {
 		y := len(b.lines)
-		line := box(p.tags.Cover) + " Embed the thumbnail as cover art"
+		line := box(p.Tags.Cover) + " Embed the thumbnail as cover art"
 		if focused() {
 			line = pal.chipStyle(true, false, false).Render(" " + line + " ")
 		} else {
@@ -353,12 +353,12 @@ func (m *model) metaBlock(cw int) block {
 		}})
 		n++
 	}
-	if p.tagNote != "" {
-		for _, l := range wrap(p.tagNote, cw) {
+	if p.TagNote != "" {
+		for _, l := range wrap(p.TagNote, cw) {
 			b.lines = append(b.lines, pal.faint().Render(l))
 		}
 	}
-	if !p.tagChapters {
+	if !p.TagChapters {
 		return b
 	}
 	y := len(b.lines)
@@ -369,11 +369,11 @@ func (m *model) metaBlock(cw int) block {
 	b.lines = append(b.lines, head)
 	b.hits = append(b.hits, hit{0, y, cw, y + 1, stop(n)})
 	n++
-	if len(p.chRows) == 0 {
+	if len(p.Chapters) == 0 {
 		b.lines = append(b.lines, pal.faint().Render("No chapters."))
 	}
 	sw := 9
-	for i := range p.chRows {
+	for i := range p.Chapters {
 		y := len(b.lines)
 		num := pad(strconv.Itoa(i+1), 3)
 		on := focused()

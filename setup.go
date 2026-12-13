@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/ast3rrr/vidego/internal/pick"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -93,7 +94,7 @@ func (a *app) installError(c *ui.Context) {
 
 // installCommand is the command to paste in a terminal: chips to choose
 // among the ways, the command in a block with Copy, and a word of caution.
-func (a *app) installCommand(c *ui.Context, hs []installHint, opts []chipOpt, title string) {
+func (a *app) installCommand(c *ui.Context, hs []installHint, opts []pick.ChipOpt, title string) {
 	p := a.p
 	h, ok := a.chosenHint(hs)
 	ui.Column(c).Gap(10).Children(func() {

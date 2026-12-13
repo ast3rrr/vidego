@@ -41,7 +41,7 @@ func (m *model) drawerW() int { return min(max(m.w*2/5, 46), 64) }
 func (m *model) order() []*job {
 	var run, wait, done []*job
 	for _, j := range m.jobs {
-		switch j.phase {
+		switch j.Phase {
 		case engine.Downloading, engine.Processing:
 			run = append(run, j)
 		case engine.Queued:
@@ -55,7 +55,7 @@ func (m *model) order() []*job {
 
 // group is the name of the group a download is listed under.
 func group(j *job) string {
-	switch j.phase {
+	switch j.Phase {
 	case engine.Downloading, engine.Processing:
 		return "Downloading"
 	case engine.Queued:
@@ -112,14 +112,14 @@ func (m *model) jobsLine() string {
 	p := m.pal
 	var lead string
 	for _, j := range m.order() {
-		if j.phase == engine.Downloading || j.phase == engine.Processing {
+		if j.Phase == engine.Downloading || j.Phase == engine.Processing {
 			pct := ""
-			if j.frac >= 0 {
-				pct = fmt.Sprintf(" %d%%", int(j.frac*100+0.5))
+			if j.Frac >= 0 {
+				pct = fmt.Sprintf(" %d%%", int(j.Frac*100+0.5))
 			}
 			lead = p.brand().Render("↓ ") + p.text().Render(j.title) + p.dimmed().Render(pct)
-			if j.speed > 0 && j.phase == engine.Downloading {
-				lead += p.faint().Render(" · " + speedText(j.speed))
+			if j.Speed > 0 && j.Phase == engine.Downloading {
+				lead += p.faint().Render(" · " + speedText(j.Speed))
 			}
 			break
 		}
@@ -260,37 +260,37 @@ func (m *model) cardLines(j *job, w int) []string {
 		lines = append(lines, left+"  "+r)
 	}
 
-	switch j.phase {
+	switch j.Phase {
 	case engine.Downloading, engine.Processing:
 		pct := "  …"
-		if j.frac >= 0 {
-			pct = fmt.Sprintf("%3d%%", int(j.frac*100+0.5))
+		if j.Frac >= 0 {
+			pct = fmt.Sprintf("%3d%%", int(j.Frac*100+0.5))
 		}
-		lines = append(lines, m.bar(max(w-5, 4), j.frac)+" "+p.text().Render(pct))
-		lines = append(lines, p.dimmed().Render(fit(j.detail, w)))
+		lines = append(lines, m.bar(max(w-5, 4), j.Frac)+" "+p.text().Render(pct))
+		lines = append(lines, p.dimmed().Render(fit(j.Detail, w)))
 	case engine.Queued:
-		lines = append(lines, p.faint().Render(fit(j.detail, w)))
+		lines = append(lines, p.faint().Render(fit(j.Detail, w)))
 	default:
 		word := p.faint()
 		mark := "– "
-		switch j.phase {
+		switch j.Phase {
 		case engine.Done:
 			word, mark = p.ok(), "✓ "
 		case engine.Failed:
 			word, mark = p.bad(), "✗ "
 		}
-		s := word.Render(mark + j.word)
-		if j.phase == engine.Done && j.detail != "" {
-			s += p.dimmed().Render(" · " + j.detail)
+		s := word.Render(mark + j.Word)
+		if j.Phase == engine.Done && j.Detail != "" {
+			s += p.dimmed().Render(" · " + j.Detail)
 		}
 		lines = append(lines, s)
-		switch j.phase {
+		switch j.Phase {
 		case engine.Done:
-			if j.first != "" {
-				lines = append(lines, p.faint().Render(fit(tilde(j.first), w)))
+			if j.First != "" {
+				lines = append(lines, p.faint().Render(fit(tilde(j.First), w)))
 			}
 		case engine.Failed:
-			for k, l := range wrap(j.detail, w) {
+			for k, l := range wrap(j.Detail, w) {
 				if k == 2 {
 					break
 				}

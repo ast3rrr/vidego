@@ -33,7 +33,7 @@ func tagsOn(t *testing.T, fb *fakeBackend) (*app, *ui.Tester) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if !a.tagsOn {
+	if !a.MetaOn {
 		t.Fatal("the switch did not turn on")
 	}
 	scrollDown(tt)
@@ -51,7 +51,7 @@ func TestTagsOffByDefaultAndToggleShowsPrefilledFields(t *testing.T) {
 	if !tt.HasText("Metadata") || !tt.HasText("Write metadata") {
 		t.Fatalf("no section: %q", tt.Texts())
 	}
-	if a.tagsOn || tt.HasText("Album artist") || a.cur.Meta != nil {
+	if a.MetaOn || tt.HasText("Album artist") || a.Cur.Meta != nil {
 		t.Fatal("metadata must be off by default and not in the request")
 	}
 	a, tt = tagsOn(t, &fakeBackend{info: tagInfo()})
@@ -73,11 +73,11 @@ func TestTagsOffByDefaultAndToggleShowsPrefilledFields(t *testing.T) {
 	if tt.HasText("No chapters.") {
 		t.Error("the video has chapters")
 	}
-	if a.cur.Meta == nil || a.cur.Meta.Title != "Me at the zoo" || len(a.cur.Meta.Chapters) != 3 || !a.cur.Meta.Cover {
-		t.Errorf("request meta %+v", a.cur.Meta)
+	if a.Cur.Meta == nil || a.Cur.Meta.Title != "Me at the zoo" || len(a.Cur.Meta.Chapters) != 3 || !a.Cur.Meta.Cover {
+		t.Errorf("request meta %+v", a.Cur.Meta)
 	}
-	if a.planErr != "" {
-		t.Errorf("planErr %q", a.planErr)
+	if a.PlanErr != "" {
+		t.Errorf("planErr %q", a.PlanErr)
 	}
 }
 
@@ -88,11 +88,11 @@ func TestTagsEditsGoIntoTheRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Type("Zoo Hits")
-	if a.cur.Meta == nil || a.cur.Meta.Album != "Zoo Hits" {
-		t.Fatalf("request meta %+v", a.cur.Meta)
+	if a.Cur.Meta == nil || a.Cur.Meta.Album != "Zoo Hits" {
+		t.Fatalf("request meta %+v", a.Cur.Meta)
 	}
 	tt.Click("Embed the thumbnail as cover art")
-	if a.cur.Meta.Cover {
+	if a.Cur.Meta.Cover {
 		t.Error("cover still on")
 	}
 	if err := tt.Click("Download"); err != nil {
@@ -111,8 +111,8 @@ func TestTagsEditsGoIntoTheRequest(t *testing.T) {
 	tt.Key(ui.Cmd, ui.KeyA)
 	a.load(a.prov, tagInfo())
 	tt.Frame()
-	if a.tags.Album != "" {
-		t.Errorf("album %q survived a load", a.tags.Album)
+	if a.Tags.Album != "" {
+		t.Errorf("album %q survived a load", a.Tags.Album)
 	}
 }
 
@@ -143,8 +143,8 @@ func TestTagsHideFieldsAContainerDrops(t *testing.T) {
 		}
 	}
 	// What the container keeps is cut in the plan, not in the form.
-	if a.cur.AudioContainer != media.WAV || a.cur.Meta == nil {
-		t.Fatalf("request %+v", a.cur)
+	if a.Cur.AudioContainer != media.WAV || a.Cur.Meta == nil {
+		t.Fatalf("request %+v", a.Cur)
 	}
 
 	// Separate files in MP4 and WAV: a field either keeps is shown, and each drop is named.
@@ -166,13 +166,13 @@ func TestTagsChaptersAddRemoveReset(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if len(a.chRows) != 4 || a.chRows[3].start != "0:19" && a.chRows[3].start != "0:18" {
-		t.Fatalf("rows after add: %d, last %+v", len(a.chRows), a.chRows[len(a.chRows)-1])
+	if len(a.Chapters) != 4 || a.Chapters[3].Start != "0:19" && a.Chapters[3].Start != "0:18" {
+		t.Fatalf("rows after add: %d, last %+v", len(a.Chapters), a.Chapters[len(a.Chapters)-1])
 	}
-	if len(a.cur.Meta.Chapters) != 4 {
-		t.Errorf("request has %d chapters", len(a.cur.Meta.Chapters))
+	if len(a.Cur.Meta.Chapters) != 4 {
+		t.Errorf("request has %d chapters", len(a.Cur.Meta.Chapters))
 	}
-	if a.planErr == "" {
+	if a.PlanErr == "" {
 		// The new chapter lands at or after the end of a 19 s video only when it can't be helped.
 		t.Log("added chapter accepted")
 	}
@@ -182,8 +182,8 @@ func TestTagsChaptersAddRemoveReset(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if len(a.chRows) != 3 || a.chRows[1].title != "End" {
-		t.Fatalf("rows after remove: %+v", a.chRows)
+	if len(a.Chapters) != 3 || a.Chapters[1].Title != "End" {
+		t.Fatalf("rows after remove: %+v", a.Chapters)
 	}
 	if got := value(tt, "Chapter 2 title"); got != "End" {
 		t.Errorf("Chapter 2 title = %q", got)
@@ -192,21 +192,21 @@ func TestTagsChaptersAddRemoveReset(t *testing.T) {
 		t.Error("a row is left over")
 	}
 	// Remove them all: "No chapters.", and the request keeps none.
-	for len(a.chRows) > 0 {
+	for len(a.Chapters) > 0 {
 		if err := tt.Click("Remove chapter 1"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Advance(time.Second)
 	}
-	if !tt.HasText("No chapters.") || len(a.cur.Meta.Chapters) != 0 {
-		t.Errorf("no chapters: %q, %+v", tt.Texts(), a.cur.Meta)
+	if !tt.HasText("No chapters.") || len(a.Cur.Meta.Chapters) != 0 {
+		t.Errorf("no chapters: %q, %+v", tt.Texts(), a.Cur.Meta)
 	}
 	if err := tt.Click("Reset to the video's"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if len(a.chRows) != 3 || a.chRows[0].title != "Intro" || tt.HasText("No chapters.") {
-		t.Errorf("after reset: %+v", a.chRows)
+	if len(a.Chapters) != 3 || a.Chapters[0].Title != "Intro" || tt.HasText("No chapters.") {
+		t.Errorf("after reset: %+v", a.Chapters)
 	}
 }
 
@@ -227,42 +227,42 @@ func TestTagsBadValuesShowThePlanError(t *testing.T) {
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("last year")
 	want := "The year must be like 2024 or 2024-05-17."
-	if a.planErr != want || !tt.HasText(want) || !disabled(tt, "Download") {
-		t.Fatalf("planErr %q, texts %q", a.planErr, tt.Texts())
+	if a.PlanErr != want || !tt.HasText(want) || !disabled(tt, "Download") {
+		t.Fatalf("planErr %q, texts %q", a.PlanErr, tt.Texts())
 	}
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("2024-05-17")
-	if a.planErr != "" || disabled(tt, "Download") {
-		t.Errorf("planErr %q after fixing", a.planErr)
+	if a.PlanErr != "" || disabled(tt, "Download") {
+		t.Errorf("planErr %q after fixing", a.PlanErr)
 	}
 
 	// A chapter start that is not a time, then one out of order.
 	tt.Click("Chapter 2 start")
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("soon")
-	if !strings.HasPrefix(a.planErr, "Chapter 2: Enter a time like") {
-		t.Errorf("planErr %q", a.planErr)
+	if !strings.HasPrefix(a.PlanErr, "Chapter 2: Enter a time like") {
+		t.Errorf("planErr %q", a.PlanErr)
 	}
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("0")
-	if !strings.Contains(a.planErr, "Chapter 2 must start after chapter 1") {
-		t.Errorf("planErr %q", a.planErr)
+	if !strings.Contains(a.PlanErr, "Chapter 2 must start after chapter 1") {
+		t.Errorf("planErr %q", a.PlanErr)
 	}
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("18")
-	if !strings.Contains(a.planErr, "Chapter 3 must start after chapter 2 (0:18)") {
-		t.Errorf("planErr %q", a.planErr)
+	if !strings.Contains(a.PlanErr, "Chapter 3 must start after chapter 2 (0:18)") {
+		t.Errorf("planErr %q", a.PlanErr)
 	}
 	tt.Click("Remove chapter 3")
 	tt.Advance(time.Second)
-	if a.planErr != "" {
-		t.Errorf("planErr %q", a.planErr)
+	if a.PlanErr != "" {
+		t.Errorf("planErr %q", a.PlanErr)
 	}
 	tt.Click("Chapter 2 start")
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("1:05")
-	if !strings.Contains(a.planErr, "Chapter 2 starts at 1:05, but the video ends at 0:19") {
-		t.Errorf("planErr %q", a.planErr)
+	if !strings.Contains(a.PlanErr, "Chapter 2 starts at 1:05, but the video ends at 0:19") {
+		t.Errorf("planErr %q", a.PlanErr)
 	}
 }
 
@@ -283,7 +283,7 @@ func TestTagsRememberedInPrefs(t *testing.T) {
 	}
 	// A new run starts with what was saved.
 	b := newApp(&fakeBackend{info: tagInfo()}, appOptions{Dir: "/tmp/dl", Prefs: prefs{Set: true, Meta: true}})
-	if !b.tagsOn {
+	if !b.MetaOn {
 		t.Error("the preference was not read")
 	}
 	// The theme toggle, which saves the prefs too, keeps it.
@@ -297,7 +297,7 @@ func TestTagsRememberedInPrefs(t *testing.T) {
 func TestTagsSwitchDisabledWithoutFFmpeg(t *testing.T) {
 	fb := &fakeBackend{missing: []string{"ffmpeg"}, info: tagInfo()}
 	a, tt := newTest(t, fb)
-	a.tagsOn = true // remembered from a run that had ffmpeg
+	a.MetaOn = true // remembered from a run that had ffmpeg
 	fetch(t, a, tt)
 	scrollDown(tt)
 	if !tt.HasText("Metadata") || !disabled(tt, "Write metadata") {
@@ -306,10 +306,10 @@ func TestTagsSwitchDisabledWithoutFFmpeg(t *testing.T) {
 	if acc, _ := tt.Access("Write metadata"); acc.Checked {
 		t.Error("the switch shows on")
 	}
-	if tt.HasText("Album artist") || a.cur.Meta != nil {
+	if tt.HasText("Album artist") || a.Cur.Meta != nil {
 		t.Error("no tags without ffmpeg")
 	}
-	if !strings.Contains(a.tagsTip, "Writing tags needs ffmpeg.") || !strings.Contains(a.tagsTip, a.ffInstall) {
+	if !strings.Contains(a.tagsTip, "Writing tags needs ffmpeg.") || !strings.Contains(a.tagsTip, a.FFInstall) {
 		t.Errorf("tip %q", a.tagsTip)
 	}
 	if err := tt.Click("Write metadata"); err == nil && a.tagsDummy {
@@ -320,16 +320,16 @@ func TestTagsSwitchDisabledWithoutFFmpeg(t *testing.T) {
 		t.Errorf("description %q", acc.Description)
 	}
 	// Download still works, with no metadata in it.
-	if disabled(tt, "Download") && a.planErr != "" {
-		t.Errorf("planErr %q", a.planErr)
+	if disabled(tt, "Download") && a.PlanErr != "" {
+		t.Errorf("planErr %q", a.PlanErr)
 	}
 
 	// ffmpeg appears: the remembered choice comes back.
 	fb.missing = nil
 	a.checkTools()
 	tt.Frame()
-	if disabled(tt, "Write metadata") || a.cur.Meta == nil {
-		t.Errorf("after ffmpeg: meta %+v", a.cur.Meta)
+	if disabled(tt, "Write metadata") || a.Cur.Meta == nil {
+		t.Errorf("after ffmpeg: meta %+v", a.Cur.Meta)
 	}
 }
 
@@ -365,7 +365,7 @@ func TestTagsWordsToggle(t *testing.T) {
 	b := word.Bounds
 	tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
 	tt.Advance(time.Second)
-	if !a.tagsOn {
+	if !a.MetaOn {
 		t.Fatal("clicking the words did not turn metadata on")
 	}
 	if !tt.HasText("Title") {

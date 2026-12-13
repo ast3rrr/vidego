@@ -192,7 +192,7 @@ func (a *app) mainColumn(c *ui.Context, compact bool) {
 				a.skeleton(c, pad, compact)
 				return
 			}
-			if a.info == nil {
+			if a.Info == nil {
 				return
 			}
 			ui.Column(c.Key("loaded")).Grow(1).Shrink(1).Basis(0).MinHeight(0).Transition(appear).Children(func() {
@@ -372,17 +372,17 @@ func (a *app) hero(c *ui.Context, compact bool) {
 	p := a.p
 	tiles := func() {
 		ui.Row(c).Gap(8).Children(func() {
-			a.statTile(c, "Best video", a.bestVideo)
-			a.statTile(c, "Best audio", a.bestAudio)
-			a.statTile(c, "Size", a.sizeText)
+			a.statTile(c, "Best video", a.BestVideo)
+			a.statTile(c, "Best audio", a.BestAudio)
+			a.statTile(c, "Size", a.SizeText)
 		})
 	}
 	card := ui.Column(c).Gap(12).Padding(12).Background(p.panel).Border(1, p.line).Radius(radiusCard).Shrink(0)
 	card.Children(func() {
 		ui.Row(c).Gap(16).AlignItems(ui.Stretch).Children(func() {
-			a.thumb(c, a.info.Thumbnail, thumbW, thumbH, 8, 480)
+			a.thumb(c, a.Info.Thumbnail, thumbW, thumbH, 8, 480)
 			ui.Column(c).Grow(1).Shrink(1).Basis(0).MinWidth(0).Gap(4).Children(func() {
-				ui.Text(c, a.info.Title).FontSize(18).Bold().MaxLines(2).LineHeight(1.25)
+				ui.Text(c, a.Info.Title).FontSize(18).Bold().MaxLines(2).LineHeight(1.25)
 				if a.meta != "" {
 					ui.Text(c, a.meta).FontSize(12).TextColor(p.muted).SingleLine()
 				}
@@ -415,9 +415,10 @@ func (a *app) thumb(c *ui.Context, url string, w, h, radius float32, maxSide int
 func (a *app) streamSection(c *ui.Context) {
 	a.section(c, "Stream", "", func() {
 		ui.Row(c).Wrap().GapX(8).GapY(8).Children(func() {
-			for i := range a.modeOpt {
-				if a.chip(c, &a.modeOpt[i], int(a.f.mode) == i, false) {
-					a.setMode(i)
+			for i := range a.ModeOpts {
+				if a.chip(c, &a.ModeOpts[i], int(a.F.Mode) == i, false) {
+					a.SetMode(i)
+					a.save()
 				}
 			}
 		})
@@ -426,7 +427,7 @@ func (a *app) streamSection(c *ui.Context) {
 
 func (a *app) qualitySections(c *ui.Context) {
 	p := a.p
-	m := a.f.mode
+	m := a.F.Mode
 	if m.WantsVideo() {
 		note := ""
 		if !a.tools.FFmpeg && m == media.Muxed {
@@ -434,18 +435,20 @@ func (a *app) qualitySections(c *ui.Context) {
 		}
 		a.section(c, "Video quality", note, func() {
 			ui.Row(c).Wrap().GapX(8).GapY(8).Children(func() {
-				for gi := range a.groups {
-					if a.chip(c, &a.groups[gi].chipOpt, gi == a.gsel, false) {
-						a.setGroup(gi)
+				for gi := range a.Groups {
+					if a.chip(c, &a.Groups[gi].ChipOpt, gi == a.GSel, false) {
+						a.SetGroup(gi)
+						a.save()
 					}
 				}
 			})
-			if a.gsel >= 0 && len(a.groups[a.gsel].fmts) > 1 {
-				g := &a.groups[a.gsel]
+			if a.GSel >= 0 && len(a.Groups[a.GSel].Fmts) > 1 {
+				g := &a.Groups[a.GSel]
 				ui.Row(c).Wrap().GapX(6).GapY(6).Margin(2, 0, 0, 0).Children(func() {
-					for ci := range g.fmts {
-						if a.chip(c, &g.fmts[ci].chipOpt, ci == a.csel, true) {
-							a.setVideo(g.fmts[ci].f.ID)
+					for ci := range g.Fmts {
+						if a.chip(c, &g.Fmts[ci].ChipOpt, ci == a.CSel, true) {
+							a.SetVideo(g.Fmts[ci].F.ID)
+							a.save()
 						}
 					}
 				})
@@ -454,14 +457,15 @@ func (a *app) qualitySections(c *ui.Context) {
 	}
 	if m.WantsAudio() {
 		a.section(c, "Audio quality", "", func() {
-			if a.ownAud {
+			if a.OwnAud {
 				ui.Text(c, "The sound comes with this video.").FontSize(12).TextColor(p.muted)
 				return
 			}
 			ui.Row(c).Wrap().GapX(8).GapY(8).Children(func() {
-				for i := range a.aopts {
-					if a.chip(c, &a.aopts[i].chipOpt, i == a.asel, false) {
-						a.setAudio(a.aopts[i].f.ID)
+				for i := range a.AOpts {
+					if a.chip(c, &a.AOpts[i].ChipOpt, i == a.ASel, false) {
+						a.SetAudio(a.AOpts[i].F.ID)
+						a.save()
 					}
 				}
 			})
@@ -473,7 +477,7 @@ func (a *app) qualitySections(c *ui.Context) {
 // to the chosen stream mode, each with its name above.
 func (a *app) outputSection(c *ui.Context) {
 	p := a.p
-	m := a.f.mode
+	m := a.F.Mode
 	changed := false
 	cell := func(label string, sel func()) {
 		ui.Column(c).Grow(1).Basis(120).MinWidth(0).Gap(4).Children(func() {
@@ -488,23 +492,23 @@ func (a *app) outputSection(c *ui.Context) {
 				if m == media.Separate {
 					l = "Video container"
 				}
-				cell(l, func() { changed = optSelect(a, c, "vcont", &a.f.vcont, a.vcontOpts, l) || changed })
+				cell(l, func() { changed = optSelect(a, c, "vcont", &a.F.VCont, a.VContOpts, l) || changed })
 			}
 			if m == media.Separate || m == media.AudioOnly {
 				l := "Container"
 				if m == media.Separate {
 					l = "Audio container"
 				}
-				cell(l, func() { changed = optSelect(a, c, "acont", &a.f.acont, a.acontOpts, l) || changed })
+				cell(l, func() { changed = optSelect(a, c, "acont", &a.F.ACont, a.AContOpts, l) || changed })
 			}
 			if m.WantsVideo() {
-				cell("Video codec", func() { changed = optSelect(a, c, "vcodec", &a.f.vcodec, a.vcodecOpts, "Video codec") || changed })
+				cell("Video codec", func() { changed = optSelect(a, c, "vcodec", &a.F.VCodec, a.VCodecOpts, "Video codec") || changed })
 			}
 			if m.WantsAudio() {
-				cell("Audio codec", func() { changed = optSelect(a, c, "acodec", &a.f.acodec, a.acodecOpts, "Audio codec") || changed })
+				cell("Audio codec", func() { changed = optSelect(a, c, "acodec", &a.F.ACodec, a.ACodecOpts, "Audio codec") || changed })
 			}
 		})
-		if a.reencode {
+		if a.Reencode {
 			ui.Text(c, reencodeMsg).FontSize(11).TextColor(p.muted)
 		}
 		if !a.tools.FFmpeg {
@@ -515,7 +519,7 @@ func (a *app) outputSection(c *ui.Context) {
 		}
 	})
 	if changed {
-		a.revalidate(true)
+		a.changed()
 	}
 }
 
@@ -525,15 +529,15 @@ func (a *app) footer(c *ui.Context, pad float32, compact bool) {
 	p := a.p
 	changed := false
 	ui.Column(c).Shrink(0).Gap(8).Padding(12, pad, 16, pad).Background(p.bg).BorderWidth(1, 0, 0, 0).BorderColor(p.line).Children(func() {
-		if a.planErr != "" {
+		if a.PlanErr != "" {
 			ui.Row(c).Gap(8).AlignItems(ui.Start).Children(func() {
 				icon(c, icAlert, 14).TextColor(p.risk)
-				ui.Text(c, a.planErr).FontSize(12).TextColor(p.risk).Grow(1).Shrink(1)
+				ui.Text(c, a.PlanErr).FontSize(12).TextColor(p.risk).Grow(1).Shrink(1)
 			})
-		} else if a.needFF {
+		} else if a.NeedFF {
 			ui.Row(c).Gap(8).AlignItems(ui.Start).Children(func() {
 				icon(c, icAlert, 14).TextColor(p.warn)
-				ui.Text(c, a.ffWhy).FontSize(12).TextColor(p.warn).Grow(1).Shrink(1)
+				ui.Text(c, a.FFWhy).FontSize(12).TextColor(p.warn).Grow(1).Shrink(1)
 			})
 		} else if a.dupRunning {
 			ui.Row(c).Gap(8).AlignItems(ui.Start).Children(func() {
@@ -545,12 +549,12 @@ func (a *app) footer(c *ui.Context, pad float32, compact bool) {
 			box := ui.Row(c).Grow(1).Basis(0).MinWidth(0).Height(inputH).PaddingX(14).Gap(6).Radius(radiusControl).Background(p.panel).Border(1, p.line2).AlignItems(ui.Center)
 			var in ui.Element
 			box.Children(func() {
-				in = ui.TextInputBase(c.Key("name"), &a.name).Label("File name").FontSize(13).Grow(1).Shrink(1).MinWidth(0)
+				in = ui.TextInputBase(c.Key("name"), &a.Name).Label("File name").FontSize(13).Grow(1).Shrink(1).MinWidth(0)
 				if in.Changed() {
 					changed = true
 				}
-				if a.ext != "" {
-					ui.Text(c, a.ext).FontSize(12).TextColor(p.muted).SingleLine().Shrink(0)
+				if a.Ext != "" {
+					ui.Text(c, a.Ext).FontSize(12).TextColor(p.muted).SingleLine().Shrink(0)
 				}
 			})
 			if in.Focused() {
@@ -563,7 +567,7 @@ func (a *app) footer(c *ui.Context, pad float32, compact bool) {
 		}
 		folder := func() {
 			b := ui.ButtonBase(c).Height(inputH).PaddingX(14).Gap(8).Radius(radiusControl).Border(1, p.line2).Background(p.btn).Shrink(1).MinWidth(0).MaxWidth(folderMax).
-				Label("Folder").Tooltip(a.dir).Disabled(a.pickFolder == nil)
+				Label("Folder").Tooltip(a.Dir).Disabled(a.pickFolder == nil)
 			hoverVeil(b, p.hover, radiusControl)
 			b.Children(func() {
 				icon(c, icFolder, 16).TextColor(p.muted)
@@ -576,13 +580,13 @@ func (a *app) footer(c *ui.Context, pad float32, compact bool) {
 		button := func() {
 			tip := ""
 			switch {
-			case a.needFF:
-				tip = a.ffWhy
+			case a.NeedFF:
+				tip = a.FFWhy
 			case a.dupRunning:
 				tip = dupRunningMsg
 			}
 			b := ui.PrimaryButton(c, "").Label("Download").Height(inputH).PaddingX(20).Gap(8).Shrink(0).
-				Disabled(a.planErr != "" || a.needFF || a.dupRunning || !a.toolsOK())
+				Disabled(a.PlanErr != "" || a.NeedFF || a.dupRunning || !a.toolsOK())
 			if tip != "" {
 				b.Tooltip(tip)
 			}
@@ -601,7 +605,7 @@ func (a *app) footer(c *ui.Context, pad float32, compact bool) {
 		})
 	})
 	if changed {
-		a.revalidate(true)
+		a.changed()
 	}
 	if a.askAgain {
 		if ui.AlertDialog(c, &a.askAgain, "Download again?", a.againMsg, "Cancel", "Download Again") == 1 {
@@ -641,25 +645,25 @@ func (a *app) jobRow(c *ui.Context, j *job) {
 		a.thumb(c, j.thumb, 64, 36, 6, 160)
 		ui.Column(c).Grow(1).Shrink(1).Basis(0).MinWidth(0).Gap(6).Children(func() {
 			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, j.names).FontSize(12).FontWeight(500).MaxLines(1).Grow(1).Shrink(1).MinWidth(0)
-				if !j.phase.Finished() {
+				ui.Text(c, j.Names).FontSize(12).FontWeight(500).MaxLines(1).Grow(1).Shrink(1).MinWidth(0)
+				if !j.Phase.Finished() {
 					a.iconButton(c, icClose, "Cancel", "Cancel download", 24, func() { a.cancelJob(j) })
 					return
 				}
-				if j.phase == engine.Done && j.first != "" && a.reveal != nil {
-					a.iconButton(c, icFolderOp, revealLabel, revealLabel, 24, func() { a.reveal(j.first) })
+				if j.Phase == engine.Done && j.First != "" && a.reveal != nil {
+					a.iconButton(c, icFolderOp, revealLabel, revealLabel, 24, func() { a.reveal(j.First) })
 				}
 				a.iconButton(c, icTrash, "Remove", "Remove from the list", 24, func() { a.removeJob(j) })
 			})
-			switch j.phase {
+			switch j.Phase {
 			case engine.Downloading, engine.Processing:
-				ui.Progress(c, j.frac).Label("Progress").Height(4).Radius(2)
-				ui.Text(c, j.detail).FontSize(11).TextColor(p.muted).SingleLine()
+				ui.Progress(c, j.Frac).Label("Progress").Height(4).Radius(2)
+				ui.Text(c, j.Detail).FontSize(11).TextColor(p.muted).SingleLine()
 			case engine.Queued:
-				ui.Text(c, j.detail).FontSize(11).TextColor(p.muted).SingleLine()
+				ui.Text(c, j.Detail).FontSize(11).TextColor(p.muted).SingleLine()
 			default:
 				col := p.muted
-				switch j.phase {
+				switch j.Phase {
 				case engine.Done:
 					col = p.good
 				case engine.Failed:
@@ -667,13 +671,13 @@ func (a *app) jobRow(c *ui.Context, j *job) {
 				}
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					a.dot(c, col)
-					ui.Text(c, j.word).FontSize(12)
-					if j.detail != "" && j.phase == engine.Done {
-						ui.Text(c, j.detail).FontSize(11).TextColor(p.muted).SingleLine()
+					ui.Text(c, j.Word).FontSize(12)
+					if j.Detail != "" && j.Phase == engine.Done {
+						ui.Text(c, j.Detail).FontSize(11).TextColor(p.muted).SingleLine()
 					}
 				})
-				if j.phase == engine.Failed {
-					ui.Text(c, j.detail).FontSize(11).TextColor(p.muted).MaxLines(2).Tooltip(j.detail)
+				if j.Phase == engine.Failed {
+					ui.Text(c, j.Detail).FontSize(11).TextColor(p.muted).MaxLines(2).Tooltip(j.Detail)
 				}
 			}
 		})

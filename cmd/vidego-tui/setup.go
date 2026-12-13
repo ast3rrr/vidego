@@ -155,7 +155,7 @@ func (m *model) installProgress(msg installProgressMsg) {
 	s.step, s.frac = msg.p.Step, -1
 	if msg.p.Total > 0 {
 		s.frac = min(1, float64(msg.p.Done)/float64(msg.p.Total))
-		s.step += " · " + progressText(engine.Status{Done: msg.p.Done, Total: msg.p.Total})
+		s.step += " · " + engine.ProgressText(engine.Status{Done: msg.p.Done, Total: msg.p.Total})
 	}
 }
 

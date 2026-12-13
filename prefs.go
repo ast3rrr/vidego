@@ -1,6 +1,8 @@
 package main
 
 import (
+	"github.com/ast3rrr/vidego/internal/pick"
+
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -8,15 +10,8 @@ import (
 
 // prefs are the choices remembered between runs.
 type prefs struct {
-	Set        bool   `json:"set"`
-	Dir        string `json:"dir"`
-	Mode       int    `json:"mode"`
-	VContainer string `json:"videoContainer"`
-	AContainer string `json:"audioContainer"`
-	VCodec     string `json:"videoCodec"`
-	ACodec     string `json:"audioCodec"`
-	Theme      string `json:"theme,omitempty"` // "light", "dark", or "" to follow the system
-	Meta       bool   `json:"meta,omitempty"`  // write tags, chapters and cover art into the files
+	pick.Prefs
+	Theme string `json:"theme,omitempty"` // "light", "dark", or "" to follow the system
 }
 
 func loadPrefs(path string) (p prefs) {

@@ -128,8 +128,8 @@ func TestSnapshot(t *testing.T) {
 
 	// Downloads in several phases.
 	for _, name := range []string{"Me at the zoo (1)", "A rather long file name that has to be cut with an ellipsis"} {
-		a.name = name
-		a.revalidate(false)
+		a.Name = name
+		a.Revalidate()
 		tt.Frame()
 		if err := tt.Click("Download"); err != nil {
 			t.Fatal(err)
@@ -245,8 +245,8 @@ func metaSnaps(t *testing.T, save func(*ui.Tester, string)) {
 	tt.Advance(time.Second)
 	tt.Click(media.M4A.Label())
 	tt.Click(media.WAV.Label())
-	a.f.acodec = media.PCM // WAV holds PCM, which the page's other check wants
-	a.revalidate(false)
+	a.F.ACodec = media.PCM // WAV holds PCM, which the page's other check wants
+	a.Revalidate()
 	tt.Advance(time.Second)
 	save(tt, "11c-meta-wav")
 	tt.Click("Year tag")
