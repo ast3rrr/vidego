@@ -8,18 +8,22 @@ name: release
 on:
   push:
     branches: [main]
-    # Keep these paths aligned with the merged-PR file check below.
+    # Only what goes into the binary releases: Go code, the embedded font and
+    # logo, and the app's resources. Keep these aligned with the merged-PR
+    # file check below.
     paths:
       - '*.go'
       - 'internal/**'
       - 'cmd/**'
-      - 'assets/**'
+      - 'assets/fonts/*.ttf'
+      - 'assets/logo/mark.svg'
       - 'resources/**'
       - 'go.mod'
       - 'go.sum'
       - 'mygo.json'
       - '!**/*_test.go'
       - '!**/testdata/**'
+      - '!**/*.md'
   workflow_dispatch:
     inputs:
       pull_request:
@@ -97,8 +101,9 @@ jobs:
             files=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100")
             changed=$(jq -r '
               any(.[][] | (.filename, .previous_filename // empty);
-                (test("^[^/]+\\.go$") or test("^(internal|cmd|assets|resources)/"))
-                and (test("(^|/)testdata/|_test\\.go$") | not)
+                (test("^[^/]+\\.go$") or test("^(internal|cmd|resources)/")
+                  or test("^assets/fonts/[^/]+\\.ttf$") or . == "assets/logo/mark.svg")
+                and (test("(^|/)testdata/|_test\\.go$|\\.md$") | not)
                 or IN("go.mod", "go.sum", "mygo.json"))
             ' <<< "$files")
             if [[ "$changed" != true ]]; then
