@@ -186,7 +186,7 @@ VIDEGO_NET=1 VIDEGO_SNAP=/some/dir go test -run Snapshot .   # writes PNGs of th
 | `internal/media` | The model, with no site in it: formats, codecs, containers, what each container can hold, and the plan that turns a request into files. |
 | `internal/source` | The `Provider` interface and the `Registry`. To support another site, add a provider. |
 | `internal/source/ytdlp` | The YouTube provider. It reads a video's info once with `yt-dlp -J`, and each stream download reuses that info through `--load-info-json`. |
-| `internal/engine` | Download jobs: concurrent stream downloads, the ffmpeg mux or encode, tags, chapters, and cover art, progress reports at most 8 times a second, cancellation, temporary files, and name clashes., and `Row`, the state of a download for a list. |
+| `internal/engine` | Download jobs: concurrent stream downloads, the ffmpeg mux or encode, tags, chapters, and cover art, progress reports at most 8 times a second, cancellation, temporary files, and name clashes, and `Row`, the state of a download for a list. |
 | `internal/pick` | What choosing a download needs, without a window: what a video offers, what is chosen, which choices need ffmpeg, and the tags and chapters. Both programs show a `pick.Picker`. |
 | `internal/core` | What both programs run downloads with. It finds the tools, installs them, and connects the yt-dlp provider to the engine. |
 | `internal/tools` | Finds `yt-dlp`, `ffmpeg`, and a JavaScript runtime, and builds the install commands for this computer. |
